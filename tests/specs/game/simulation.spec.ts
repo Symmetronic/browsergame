@@ -1,6 +1,6 @@
 import {
   BALL_RADIUS,
-  createGame,
+  createMatch,
   FIELD,
   PADDLE,
   paddleY,
@@ -10,8 +10,8 @@ import {
   WINNING_SCORE,
   withPaddle,
   type Ball,
-  type GameEvent,
-  type GameState,
+  type MatchEvent,
+  type MatchState,
 } from "#/src/game/simulation.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -34,7 +34,7 @@ const MAX_FRAMES = 2000;
 
 const FIXED_RANDOM = (): number => FRACTION.half;
 
-function playing(ball: Ball, base: GameState = createGame()): GameState {
+function playing(ball: Ball, base: MatchState = createMatch()): MatchState {
   return { ...base, ball, phase: "playing", countdown: 0 };
 }
 
@@ -44,11 +44,11 @@ function ballAbove(side: "south" | "north", x: number, vy: number): Ball {
 }
 
 function runUntil(
-  start: GameState,
-  done: (state: GameState, events: readonly GameEvent[]) => boolean,
-): { readonly state: GameState; readonly events: readonly GameEvent[] } {
+  start: MatchState,
+  done: (state: MatchState, events: readonly MatchEvent[]) => boolean,
+): { readonly state: MatchState; readonly events: readonly MatchEvent[] } {
   let state = start;
-  const events: GameEvent[] = [];
+  const events: MatchEvent[] = [];
   for (let frame = 0; frame < MAX_FRAMES; frame++) {
     const result = step(state, FRAME, FIXED_RANDOM);
     state = result.state;
@@ -61,15 +61,15 @@ function runUntil(
 }
 
 function hasEvent(
-  events: readonly GameEvent[],
-  type: GameEvent["type"],
+  events: readonly MatchEvent[],
+  type: MatchEvent["type"],
 ): boolean {
   return events.some((event) => event.type === type);
 }
 
 describe("simulation", () => {
   it("starts a match at 0:0 with the ball resting in the middle until the serve", () => {
-    const game = createGame();
+    const game = createMatch();
 
     assert.deepEqual(game.score, { south: 0, north: 0 });
     assert.equal(game.phase, "serving");
@@ -82,7 +82,7 @@ describe("simulation", () => {
 
   it("serves the first ball toward the south player", () => {
     const { state } = step(
-      createGame(),
+      createMatch(),
       SERVE_DELAY.firstServe + FRAME,
       FIXED_RANDOM,
     );
@@ -143,7 +143,7 @@ describe("simulation", () => {
 
   it("ends the match when a player reaches the winning score", () => {
     const almostWon = {
-      ...createGame(),
+      ...createMatch(),
       score: { south: 0, north: WINNING_SCORE - 1 },
     };
     const start = withPaddle(
@@ -163,7 +163,7 @@ describe("simulation", () => {
   });
 
   it("keeps paddles inside the field", () => {
-    const state = withPaddle(createGame(), "north", -FIELD.width);
+    const state = withPaddle(createMatch(), "north", -FIELD.width);
 
     assert.equal(state.paddles.north, PADDLE.width * FRACTION.half);
   });

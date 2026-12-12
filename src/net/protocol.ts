@@ -1,7 +1,7 @@
 import type {
   Ball,
-  GameEvent,
-  GameState,
+  MatchEvent,
+  MatchState,
   Phase,
   Side,
 } from "#/src/game/simulation.ts";
@@ -18,8 +18,8 @@ export type GuestMessage =
 export type HostMessage =
   | {
       readonly type: "snapshot";
-      readonly state: GameState;
-      readonly events: readonly GameEvent[];
+      readonly state: MatchState;
+      readonly events: readonly MatchEvent[];
       readonly rematchVotes: readonly Side[];
     }
   | { readonly type: "pong"; readonly sentAt: number };
@@ -65,7 +65,7 @@ function parseBall(value: unknown): Ball | null {
     : null;
 }
 
-function parseState(value: unknown): GameState | null {
+function parseState(value: unknown): MatchState | null {
   if (!isFields(value)) {
     return null;
   }
@@ -87,7 +87,7 @@ function parseState(value: unknown): GameState | null {
   return { ball, paddles, score, phase, countdown, winner, receiver };
 }
 
-function parseEvent(value: unknown): GameEvent | null {
+function parseEvent(value: unknown): MatchEvent | null {
   if (!isFields(value)) {
     return null;
   }

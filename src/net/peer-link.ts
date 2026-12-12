@@ -134,11 +134,10 @@ export function openRoom(roomCode: string): Promise<Room> {
 export function joinRoom(roomCode: string): Promise<PeerLink> {
   const peer = new Peer();
   return new Promise((resolve, reject) => {
+    let settled = false;
     const timeout = setTimeout(() => {
       fail(new NetworkError("unreachable"));
     }, JOIN_TIMEOUT_MS);
-
-    let settled = false;
 
     function fail(error: NetworkError): void {
       if (settled) {

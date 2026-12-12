@@ -2,7 +2,7 @@ import {
   approach,
   centerX,
   predictLandingX,
-  type GameState,
+  type MatchState,
   type Random,
   type Side,
 } from "#/src/game/simulation.ts";
@@ -28,7 +28,7 @@ const READABLE_BALL_SPEED = 8;
 const ANGLED_SHOT_OFFSET = 0.5;
 
 export interface Bot {
-  readonly move: (state: GameState, dt: number) => number;
+  readonly move: (state: MatchState, dt: number) => number;
 }
 
 export function createBot(
@@ -40,7 +40,7 @@ export function createBot(
   let target = centerX();
   let untilDecision = 0;
 
-  function decide(state: GameState): number {
+  function decide(state: MatchState): number {
     const landing = predictLandingX(state.ball, side);
     if (landing === null) {
       return centerX();

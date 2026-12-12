@@ -3,15 +3,15 @@ import {
   FIELD,
   PADDLE,
   paddleY,
-  type GameEvent,
-  type GameState,
+  type MatchEvent,
+  type MatchState,
   type Side,
 } from "#/src/game/simulation.ts";
 
 export interface Renderer {
   readonly draw: (
-    state: GameState,
-    events: readonly GameEvent[],
+    state: MatchState,
+    events: readonly MatchEvent[],
     localSide: Side,
     dt: number,
   ) => void;
@@ -155,7 +155,7 @@ export function createRenderer(container: HTMLElement): Renderer {
     return side === localSide ? COLORS.local : COLORS.opponent;
   }
 
-  function react(event: GameEvent, state: GameState, localSide: Side): void {
+  function react(event: MatchEvent, state: MatchState, localSide: Side): void {
     switch (event.type) {
       case "paddleHit": {
         const face =
@@ -192,7 +192,7 @@ export function createRenderer(container: HTMLElement): Renderer {
     }
   }
 
-  function advance(state: GameState, dt: number): void {
+  function advance(state: MatchState, dt: number): void {
     const drag = Math.exp(-PARTICLES.drag * dt);
     particles = particles
       .map((particle) => ({
@@ -296,7 +296,7 @@ export function createRenderer(container: HTMLElement): Renderer {
     context.restore();
   }
 
-  function drawScores(state: GameState, localSide: Side): void {
+  function drawScores(state: MatchState, localSide: Side): void {
     context.font = `700 ${String(LAYOUT.scoreSize)}px system-ui, sans-serif`;
     context.textAlign = "center";
     context.textBaseline = "middle";
@@ -314,7 +314,7 @@ export function createRenderer(container: HTMLElement): Renderer {
     );
   }
 
-  function drawPaddle(state: GameState, side: Side, localSide: Side): void {
+  function drawPaddle(state: MatchState, side: Side, localSide: Side): void {
     const color = colorOf(side, localSide);
     const x = state.paddles[side] - PADDLE.width * HALF;
     const y = paddleY(side) - PADDLE.height * HALF;
@@ -327,7 +327,7 @@ export function createRenderer(container: HTMLElement): Renderer {
     context.shadowBlur = 0;
   }
 
-  function drawBall(state: GameState): void {
+  function drawBall(state: MatchState): void {
     trail.forEach((point, index) => {
       const progress = (index + 1) / trail.length;
       context.fillStyle = `rgba(250, 204, 21, ${String(progress * TRAIL_ALPHA)})`;
@@ -358,7 +358,7 @@ export function createRenderer(container: HTMLElement): Renderer {
     context.shadowBlur = 0;
   }
 
-  function drawCountdown(state: GameState, localSide: Side): void {
+  function drawCountdown(state: MatchState, localSide: Side): void {
     if (state.phase !== "serving") {
       return;
     }

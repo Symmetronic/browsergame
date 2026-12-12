@@ -1,4 +1,4 @@
-import { createGame, step } from "#/src/game/simulation.ts";
+import { createMatch, step } from "#/src/game/simulation.ts";
 import { parseGuestMessage, parseHostMessage } from "#/src/net/protocol.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,7 +15,7 @@ function viaJson(message: unknown): unknown {
 
 describe("protocol", () => {
   it("restores a host snapshot sent as JSON", () => {
-    const { state, events } = step(createGame(), SECONDS, () => 0);
+    const { state, events } = step(createMatch(), SECONDS, () => 0);
     const snapshot = {
       type: "snapshot",
       state,
@@ -37,7 +37,7 @@ describe("protocol", () => {
   });
 
   it("rejects malformed or unknown messages", () => {
-    const { state } = step(createGame(), SECONDS, () => 0);
+    const { state } = step(createMatch(), SECONDS, () => 0);
 
     for (const data of [
       null,

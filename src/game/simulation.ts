@@ -9,7 +9,7 @@ export interface Ball {
 
 export type Phase = "serving" | "playing" | "over";
 
-export interface GameState {
+export interface MatchState {
   readonly ball: Ball;
   readonly paddles: Readonly<Record<Side, number>>;
   readonly score: Readonly<Record<Side, number>>;
@@ -19,15 +19,15 @@ export interface GameState {
   readonly receiver: Side;
 }
 
-export type GameEvent =
+export type MatchEvent =
   | { readonly type: "paddleHit"; readonly side: Side; readonly x: number }
   | { readonly type: "wallHit"; readonly x: number; readonly y: number }
   | { readonly type: "score"; readonly side: Side }
   | { readonly type: "matchOver"; readonly winner: Side };
 
 export interface StepResult {
-  readonly state: GameState;
-  readonly events: readonly GameEvent[];
+  readonly state: MatchState;
+  readonly events: readonly MatchEvent[];
 }
 
 export type Random = () => number;
@@ -95,10 +95,10 @@ export function approach(
 }
 
 function centeredBall(): Ball {
-  return { x: FIELD.width * HALF, y: FIELD.height * HALF, vx: 0, vy: 0 };
+  return { x: centerX(), y: FIELD.height * HALF, vx: 0, vy: 0 };
 }
 
-export function createGame(): GameState {
+export function createMatch(): MatchState {
   const center = centerX();
   return {
     ball: centeredBall(),
@@ -111,7 +111,11 @@ export function createGame(): GameState {
   };
 }
 
-export function withPaddle(state: GameState, side: Side, x: number): GameState {
+export function withPaddle(
+  state: MatchState,
+  side: Side,
+  x: number,
+): MatchState {
   return { ...state, paddles: { ...state.paddles, [side]: clampPaddleX(x) } };
 }
 
@@ -127,7 +131,7 @@ function serveToward(receiver: Side, random: Random): Ball {
   };
 }
 
-function bounceOffWalls(ball: Ball, events: GameEvent[]): Ball {
+function bounceOffWalls(ball: Ball, events: MatchEvent[]): Ball {
   const minX = BALL_RADIUS;
   const maxX = FIELD.width - BALL_RADIUS;
   if (ball.x < minX && ball.vx < 0) {
@@ -162,7 +166,7 @@ function bounceOffPaddle(
   next: Ball,
   side: Side,
   paddleX: number,
-  events: GameEvent[],
+  events: MatchEvent[],
 ): Ball {
   if (!isApproaching(next, side) || !hasCrossedFace(previous, next, side)) {
     return next;
@@ -198,7 +202,7 @@ function scorerOf(ball: Ball): Side | null {
   return null;
 }
 
-function moveBall(state: GameState, dt: number, events: GameEvent[]): Ball {
+function moveBall(state: MatchState, dt: number, events: MatchEvent[]): Ball {
   const { ball } = state;
   const moved = bounceOffWalls(
     { ...ball, x: ball.x + ball.vx * dt, y: ball.y + ball.vy * dt },
@@ -221,10 +225,10 @@ function moveBall(state: GameState, dt: number, events: GameEvent[]): Ball {
 }
 
 function awardPoint(
-  state: GameState,
+  state: MatchState,
   scorer: Side,
-  events: GameEvent[],
-): GameState {
+  events: MatchEvent[],
+): MatchState {
   const score = { ...state.score, [scorer]: state.score[scorer] + 1 };
   events.push({ type: "score", side: scorer });
   if (score[scorer] >= WINNING_SCORE) {
@@ -250,11 +254,11 @@ function awardPoint(
 }
 
 function substep(
-  state: GameState,
+  state: MatchState,
   dt: number,
   random: Random,
-  events: GameEvent[],
-): GameState {
+  events: MatchEvent[],
+): MatchState {
   switch (state.phase) {
     case "over": {
       return state;
@@ -282,11 +286,11 @@ function substep(
 }
 
 export function step(
-  state: GameState,
+  state: MatchState,
   dt: number,
   random: Random = Math.random,
 ): StepResult {
-  const events: GameEvent[] = [];
+  const events: MatchEvent[] = [];
   let next = state;
   let remaining = dt;
   while (remaining > 0) {

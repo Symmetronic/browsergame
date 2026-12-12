@@ -1,13 +1,13 @@
 import { createBot, type Difficulty } from "#/src/game/bot.ts";
 import {
   approach,
-  createGame,
+  createMatch,
   opponentOf,
   step,
   withPaddle,
   type Ball,
-  type GameEvent,
-  type GameState,
+  type MatchEvent,
+  type MatchState,
   type Side,
 } from "#/src/game/simulation.ts";
 import type { PeerLink } from "#/src/net/peer-link.ts";
@@ -19,8 +19,8 @@ import {
 } from "#/src/net/protocol.ts";
 
 export interface Frame {
-  readonly state: GameState;
-  readonly events: readonly GameEvent[];
+  readonly state: MatchState;
+  readonly events: readonly MatchEvent[];
   readonly rematchVotes: readonly Side[];
 }
 
@@ -47,11 +47,11 @@ function smoothingFactor(dt: number): number {
 }
 
 function moveLocalPaddle(
-  state: GameState,
+  state: MatchState,
   side: Side,
   targetX: number,
   dt: number,
-): GameState {
+): MatchState {
   return withPaddle(
     state,
     side,
@@ -80,7 +80,7 @@ export function createBotSession(difficulty: Difficulty): Session {
   const localSide: Side = "south";
   const botSide = opponentOf(localSide);
   let bot = createBot(difficulty, botSide);
-  let state = createGame();
+  let state = createMatch();
 
   return {
     localSide,
@@ -93,7 +93,7 @@ export function createBotSession(difficulty: Difficulty): Session {
     },
     requestRematch() {
       bot = createBot(difficulty, botSide);
-      state = createGame();
+      state = createMatch();
     },
     latency: () => null,
     close: () => undefined,
@@ -103,13 +103,13 @@ export function createBotSession(difficulty: Difficulty): Session {
 export function createHostSession(link: PeerLink): Session {
   const localSide: Side = "south";
   const guestSide = opponentOf(localSide);
-  let state = createGame();
+  let state = createMatch();
   let guestX = state.paddles[guestSide];
-  let unsentEvents: GameEvent[] = [];
+  let unsentEvents: MatchEvent[] = [];
   let untilSend = 0;
   let latency: number | null = null;
   const rematch = createRematchVotes(() => {
-    state = createGame();
+    state = createMatch();
   });
 
   function send(message: HostMessage): void {
@@ -176,7 +176,7 @@ export function createHostSession(link: PeerLink): Session {
   };
 }
 
-function predictBall(snapshot: GameState, age: number): Ball {
+function predictBall(snapshot: MatchState, age: number): Ball {
   if (snapshot.phase !== "playing") {
     return snapshot.ball;
   }
@@ -202,9 +202,9 @@ function shifted(ball: Ball, offset: Offset): Ball {
 export function createGuestSession(link: PeerLink): Session {
   const localSide: Side = "north";
   const hostSide = opponentOf(localSide);
-  let snapshot = createGame();
+  let snapshot = createMatch();
   let snapshotAge = 0;
-  let pendingEvents: GameEvent[] = [];
+  let pendingEvents: MatchEvent[] = [];
   let rematchVotes: readonly Side[] = [];
   let shown = snapshot;
   let ballOffset = NO_OFFSET;
