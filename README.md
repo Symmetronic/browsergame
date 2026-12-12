@@ -1,8 +1,10 @@
-# Node.js App Template
+# Browsergame
 
-[![Continuous Integration](https://github.com/Symmetronic/nodejs-template/actions/workflows/continuous-integration.yml/badge.svg?branch=main)](https://github.com/Symmetronic/nodejs-template/actions/workflows/continuous-integration.yml) [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
+[![Continuous Integration](https://github.com/Symmetronic/browsergame/actions/workflows/continuous-integration.yml/badge.svg?branch=main)](https://github.com/Symmetronic/browsergame/actions/workflows/continuous-integration.yml) [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
 
-A GitHub template for Node.js applications built with AI agents. It pursues three equal goals:
+A game that runs in the browser.
+
+Development pursues three equal goals:
 
 - **Security.** Agents work autonomously, so the environment, not the agent, limits what can go wrong.
 - **Verifiable quality.** Every change, human or AI-generated, is checked by machines. Fast automated review enables fast development.
@@ -20,35 +22,11 @@ Run everything inside the Dev Container. Outside it, `npm` fails on purpose.
 
 | Command               | Purpose                                                |
 | --------------------- | ------------------------------------------------------ |
+| `npm run dev`         | Serve the game on port 8080 with live reload           |
 | `npm run verify`      | Format, type, lint and license checks, tests and build |
 | `npm run fix`         | Auto-fix lint and format issues                        |
 | `npm test`            | Tests only                                             |
 | `npm run audit:check` | Known vulnerabilities in dependencies                  |
-
-## After creating a repository from this template
-
-This template is a starting point. Adjust tools, rules and settings to your project's needs; the checklist covers only what every project must change.
-
-- [ ] `package.json`: set `name`, `author` and `version`. `LICENSE` must match `license` and `author`; a test checks this.
-- [ ] `README.md`: update title, description and the badge URL.
-- [ ] `package.json`: replace the placeholder `build` script.
-- [ ] `.devcontainer/devcontainer.json`: adjust the forwarded port `8080`.
-- [ ] `.devcontainer/scripts/init-firewall.sh`: add hosts the app needs to `ALLOWLISTED_HOSTS`.
-- [ ] `package.json`: extend the license allowlist in `license:check` only after legal review.
-
-## GitHub settings
-
-**General → Pull Requests:** allow only squash merging, allow auto-merge, automatically delete head branches.
-
-**Rules → Rulesets:** one active ruleset targeting the default branch, without bypass:
-
-- Restrict deletions, block force pushes, require linear history.
-- Require a pull request, 0 approvals, squash only. Approvals would block Dependabot auto-merge.
-- Require status check `continuous-integration`, branches up to date before merging.
-
-**Security:** enable Dependabot security updates, secret scanning and push protection.
-
-Dependabot PRs are merged automatically once CI passes, unless they add a known vulnerability. Every update waits 7 days after release.
 
 ## How the environment is protected
 
