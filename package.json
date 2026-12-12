@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "browsergame",
   "version": "0.1.0",
   "private": true,
   "author": "Simon Hochholzer <simon@symmetronic.com>",
@@ -14,8 +14,9 @@
   "scripts": {
     "audit:check": "npm audit",
     "audit:fix": "npm audit fix",
-    "build": "true",
+    "build": "esbuild src/index.html src/main.ts --bundle --minify --sourcemap --loader:.html=copy --outdir=dist",
     "check": "npm run format:check && npm run type:check && npm run lint:check && npm run license:check",
+    "dev": "esbuild src/index.html src/main.ts --bundle --sourcemap --loader:.html=copy --outdir=dist --watch=forever --servedir=dist --serve=8080 --banner:js=\"new EventSource('/esbuild').addEventListener('change', () => location.reload());\"",
     "fix": "npm run lint:fix; npm run format:fix",
     "format:check": "prettier --check .",
     "format:fix": "prettier --write .",
@@ -35,6 +36,7 @@
     "@tsconfig/strictest": "2.0.9",
     "@types/node": "24.19.4",
     "chrome-devtools-mcp": "1.15.0",
+    "esbuild": "0.28.2",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "eslint-import-resolver-typescript": "4.4.5",
