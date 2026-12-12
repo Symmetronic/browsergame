@@ -57,11 +57,26 @@ const VIOLATIONS: readonly Violation[] = [
     rule: "eqeqeq",
     source: `export function isEmpty(text: string): boolean { return text == ""; }`,
   },
+  {
+    description: "enum members without a value",
+    rule: "no-restricted-syntax",
+    source: `export enum Direction { Up, Down }`,
+  },
+  {
+    description: "enum members with a numeric value",
+    rule: "no-restricted-syntax",
+    source: `export enum Level { Low = 1 }`,
+  },
 ];
 
 const CLEAN_SOURCE = `import { value } from "#/src/value.ts";
 
 export const copy = value;
+
+export enum Direction {
+  Up = "up",
+  Down = "down",
+}
 `;
 
 function violationFile(index: number): string {

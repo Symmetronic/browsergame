@@ -1,4 +1,4 @@
-ARG NODE_VERSION="24"
+ARG NODE_VERSION="26"
 
 FROM mcr.microsoft.com/devcontainers/typescript-node:${NODE_VERSION}
 
