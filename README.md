@@ -2,7 +2,9 @@
 
 [![Continuous Integration](https://github.com/Symmetronic/browsergame/actions/workflows/continuous-integration.yml/badge.svg?branch=main)](https://github.com/Symmetronic/browsergame/actions/workflows/continuous-integration.yml) [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
 
-A game that runs in the browser.
+A game that runs in the browser. [Play it on GitHub Pages](https://symmetronic.github.io/browsergame/).
+
+Every push to `main` that passes CI deploys the build to GitHub Pages.
 
 Development pursues three equal goals:
 
