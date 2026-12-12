@@ -2,9 +2,462 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Browsergame</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05060d" />
+    <title>Neon Rally</title>
+    <style>
+      :root {
+        --local: #22d3ee;
+        --opponent: #f472b6;
+        --accent: #8b5cf6;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --panel: rgba(15, 18, 40, 0.78);
+        --border: rgba(139, 92, 246, 0.35);
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #05060d;
+        color: var(--text);
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+      }
+
+      #stage {
+        position: fixed;
+        inset: 0;
+        touch-action: none;
+      }
+
+      #stage canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .screen {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        overflow-y: auto;
+        background: rgba(5, 6, 13, 0.55);
+        backdrop-filter: blur(6px);
+        animation: fade-in 0.25s ease-out;
+      }
+
+      .screen[hidden],
+      [hidden] {
+        display: none !important;
+      }
+
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+          transform: scale(0.98);
+        }
+      }
+
+      .stack {
+        display: grid;
+        gap: 18px;
+        width: min(380px, 100%);
+        text-align: center;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2.6rem, 12vw, 3.6rem);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        line-height: 1;
+        color: #fff;
+        text-shadow:
+          0 0 8px var(--local),
+          0 0 24px var(--local),
+          0 0 48px var(--accent);
+      }
+
+      h1 span {
+        color: #fff;
+        text-shadow:
+          0 0 8px var(--opponent),
+          0 0 24px var(--opponent),
+          0 0 48px var(--accent);
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .tagline {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      .card {
+        display: grid;
+        gap: 12px;
+        padding: 18px;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: var(--panel);
+        box-shadow: 0 0 32px rgba(139, 92, 246, 0.15);
+      }
+
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+        padding: 12px 16px;
+        border: 1px solid var(--local);
+        border-radius: 12px;
+        background: rgba(34, 211, 238, 0.12);
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        transition:
+          background 0.15s,
+          box-shadow 0.15s,
+          transform 0.1s;
+      }
+
+      button:hover,
+      button:focus-visible {
+        background: rgba(34, 211, 238, 0.24);
+        box-shadow: 0 0 18px rgba(34, 211, 238, 0.45);
+        outline: none;
+      }
+
+      button:active {
+        transform: scale(0.97);
+      }
+
+      button.secondary {
+        border-color: var(--border);
+        background: transparent;
+      }
+
+      button.secondary:hover,
+      button.secondary:focus-visible {
+        background: rgba(139, 92, 246, 0.15);
+        box-shadow: 0 0 18px rgba(139, 92, 246, 0.35);
+      }
+
+      .row {
+        display: flex;
+        gap: 10px;
+      }
+
+      .row > * {
+        flex: 1;
+      }
+
+      .segmented {
+        display: flex;
+        padding: 4px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+
+      .segmented label {
+        flex: 1;
+        padding: 8px 0;
+        border-radius: 9px;
+        cursor: pointer;
+        color: var(--muted);
+        font-weight: 600;
+        transition: background 0.15s;
+      }
+
+      .segmented input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .segmented label:has(input:checked) {
+        background: rgba(139, 92, 246, 0.3);
+        color: #fff;
+      }
+
+      .segmented label:has(input:focus-visible) {
+        outline: 2px solid var(--accent);
+      }
+
+      input[type="text"] {
+        min-width: 0;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: rgba(5, 6, 13, 0.6);
+        text-align: center;
+        text-transform: uppercase;
+        letter-spacing: 0.3em;
+        font-weight: 700;
+        user-select: text;
+      }
+
+      input[type="text"]:focus {
+        border-color: var(--local);
+        outline: none;
+        box-shadow: 0 0 14px rgba(34, 211, 238, 0.35);
+      }
+
+      .room-code {
+        margin: 0;
+        font-size: clamp(2.4rem, 14vw, 3.4rem);
+        font-weight: 900;
+        letter-spacing: 0.25em;
+        padding-left: 0.25em;
+        color: #fff;
+        text-shadow:
+          0 0 10px var(--local),
+          0 0 30px var(--local);
+        user-select: text;
+      }
+
+      .status {
+        margin: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        color: var(--muted);
+      }
+
+      .spinner {
+        width: 16px;
+        height: 16px;
+        border: 2px solid var(--border);
+        border-top-color: var(--local);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .result-title {
+        margin: 0;
+        font-size: clamp(2.4rem, 13vw, 3.4rem);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+      }
+
+      .result-title.win {
+        color: #fff;
+        text-shadow:
+          0 0 10px var(--local),
+          0 0 32px var(--local);
+      }
+
+      .result-title.lose {
+        color: #fff;
+        text-shadow:
+          0 0 10px var(--opponent),
+          0 0 32px var(--opponent);
+      }
+
+      .result-score {
+        margin: 0;
+        font-size: 1.4rem;
+        font-weight: 700;
+        color: var(--muted);
+      }
+
+      .hud {
+        position: fixed;
+        top: max(12px, env(safe-area-inset-top));
+        left: 12px;
+        right: 12px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        pointer-events: none;
+      }
+
+      .hud > * {
+        pointer-events: auto;
+      }
+
+      .hud .spacer {
+        flex: 1;
+      }
+
+      .hud button {
+        padding: 8px 12px;
+        font-size: 0.85rem;
+      }
+
+      .pill {
+        padding: 6px 12px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--panel);
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      #sound {
+        position: fixed;
+        top: max(12px, env(safe-area-inset-top));
+        right: 12px;
+        z-index: 2;
+        padding: 8px 12px;
+        font-size: 0.85rem;
+      }
+
+      #sound[aria-pressed="false"] {
+        border-color: var(--border);
+        background: var(--panel);
+        color: var(--muted);
+      }
+
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: max(24px, env(safe-area-inset-bottom));
+        z-index: 3;
+        transform: translateX(-50%);
+        padding: 12px 18px;
+        border: 1px solid var(--opponent);
+        border-radius: 12px;
+        background: var(--panel);
+        box-shadow: 0 0 24px rgba(244, 114, 182, 0.35);
+        font-weight: 600;
+        animation: fade-in 0.25s ease-out;
+      }
+
+      footer {
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+
+      footer a {
+        color: var(--local);
+      }
+    </style>
     <script src="main.js" defer></script>
   </head>
-  <body></body>
+  <body>
+    <div id="stage" aria-label="Playing field"></div>
+
+    <button id="sound" type="button" aria-pressed="false">🔇 Sound off</button>
+
+    <section id="menu" class="screen">
+      <div class="stack">
+        <h1>NEON<br /><span>RALLY</span></h1>
+        <p class="tagline">A peer-to-peer paddle duel in your browser.</p>
+
+        <div class="card">
+          <h2>Singleplayer</h2>
+          <div class="segmented" role="radiogroup" aria-label="Bot difficulty">
+            <label
+              ><input type="radio" name="difficulty" value="easy" />Easy</label
+            >
+            <label
+              ><input
+                type="radio"
+                name="difficulty"
+                value="medium"
+                checked
+              />Medium</label
+            >
+            <label
+              ><input type="radio" name="difficulty" value="hard" />Hard</label
+            >
+          </div>
+          <button id="play-bot" type="button">Play vs Bot</button>
+        </div>
+
+        <div class="card">
+          <h2>Multiplayer</h2>
+          <button id="host" type="button">Host a Game</button>
+          <form id="join-form" class="row">
+            <input
+              id="join-code"
+              type="text"
+              placeholder="CODE"
+              maxlength="5"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              aria-label="Room code"
+            />
+            <button type="submit" class="secondary">Join</button>
+          </form>
+        </div>
+
+        <footer>
+          Drag, move the mouse or use ← → to steer. First to 7 wins.
+        </footer>
+      </div>
+    </section>
+
+    <section id="lobby" class="screen" hidden>
+      <div class="stack">
+        <div class="card">
+          <h2 id="lobby-title">Your room code</h2>
+          <p id="lobby-code" class="room-code"></p>
+          <button id="copy-link" type="button">Copy Invite Link</button>
+          <p class="status">
+            <span class="spinner"></span><span id="lobby-status"></span>
+          </p>
+        </div>
+        <button id="cancel" type="button" class="secondary">Cancel</button>
+      </div>
+    </section>
+
+    <div id="hud" class="hud" hidden>
+      <button id="leave" type="button" class="secondary">✕ Leave</button>
+      <span id="opponent" class="pill"></span>
+      <span class="spacer"></span>
+    </div>
+
+    <section id="result" class="screen" hidden>
+      <div class="stack">
+        <div class="card">
+          <p id="result-title" class="result-title"></p>
+          <p id="result-score" class="result-score"></p>
+          <p id="rematch-status" class="status"></p>
+          <button id="rematch" type="button">Rematch</button>
+          <button id="to-menu" type="button" class="secondary">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="toast" role="status" hidden></div>
+  </body>
 </html>

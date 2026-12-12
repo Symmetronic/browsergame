@@ -6,6 +6,24 @@ A game that runs in the browser. [Play it on GitHub Pages](https://symmetronic.g
 
 Every push to `main` that passes CI deploys the build to GitHub Pages.
 
+## The game
+
+**Neon Rally** is a small neon paddle duel that shows what peer-to-peer play in the browser can do. Play against a bot (easy, medium or hard), or host a game and send the invite link to a friend. First to 7 points wins.
+
+- **Peer-to-peer.** [PeerJS](https://peerjs.com/) connects the two browsers over WebRTC. Its free public cloud server only brokers the connection; game data then flows directly between the players.
+- **Netcode.** Each player owns their own paddle, so it responds instantly. The host simulates the ball and the score and sends snapshots 30 times a second. The guest predicts the ball between snapshots and smoothly corrects it.
+- **Every player at the bottom.** The guest sees the field rotated, so both players defend the bottom edge. That fits phones in portrait.
+- **Controls.** Drag on a touch screen, move the mouse, or use ← → or A / D.
+
+| Module                   | Responsibility                                              |
+| ------------------------ | ----------------------------------------------------------- |
+| `src/game/simulation.ts` | Deterministic game rules: ball, paddles, scoring            |
+| `src/game/bot.ts`        | Bot opponent with three difficulties                        |
+| `src/game/session.ts`    | Bot, host and guest sessions behind one interface           |
+| `src/net/peer-link.ts`   | Adapter around PeerJS: open a room, join a room, send data  |
+| `src/net/protocol.ts`    | Messages between host and guest, validated when they arrive |
+| `src/view/`              | Canvas rendering, input and synthesized sound               |
+
 Development pursues three equal goals:
 
 - **Security.** Agents work autonomously, so the environment, not the agent, limits what can go wrong.
