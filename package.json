@@ -9,7 +9,7 @@
     "#/*": "./*"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "scripts": {
     "audit:check": "npm audit",
@@ -23,7 +23,7 @@
     "lint:check": "knip && eslint --max-warnings=0 .",
     "lint:fix": "knip --fix; npm install && eslint --fix .",
     "prepare": "husky",
-    "test": "node --experimental-transform-types --test \"tests/specs/**/*.spec.ts\"",
+    "test": "node --test \"tests/specs/**/*.spec.ts\"",
     "type:check": "tsc --noEmit",
     "verify": "npm run check && npm test && npm run build"
   },
