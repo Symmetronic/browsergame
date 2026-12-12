@@ -10,7 +10,7 @@ import {
   centerX,
   FIELD,
   opponentOf,
-  type GameState,
+  type MatchState,
 } from "#/src/game/simulation.ts";
 import {
   joinRoom,
@@ -23,8 +23,13 @@ import { createRoomCode, parseRoomCode } from "#/src/net/room-code.ts";
 import { createAudio } from "#/src/view/audio.ts";
 import { createInput } from "#/src/view/input.ts";
 import { createRenderer } from "#/src/view/renderer.ts";
+import {
+  createScreens,
+  type RematchStatus,
+  type Result,
+} from "#/src/view/screens.ts";
 
-interface Match {
+interface ActiveSession {
   readonly session: Session;
   readonly opponentName: string;
   readonly autopilot: Bot | null;
@@ -34,62 +39,46 @@ const MAX_FRAME_SECONDS = 0.05;
 
 const MS_PER_SECOND = 1000;
 
-const TOAST_MS = 4000;
-
-const COPIED_FEEDBACK_MS = 1500;
-
 const ROOM_ATTEMPTS = 3;
 
 const LATENCY_REFRESH_SECONDS = 0.5;
 
-const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard"];
-
-function byId<T extends HTMLElement>(id: string, type: new () => T): T {
-  const element = document.getElementById(id);
-  if (!(element instanceof type)) {
-    throw new Error(`Missing element #${id}`);
-  }
-  return element;
-}
-
-const ui = {
-  stage: byId("stage", HTMLDivElement),
-  sound: byId("sound", HTMLButtonElement),
-  menu: byId("menu", HTMLElement),
-  playBot: byId("play-bot", HTMLButtonElement),
-  host: byId("host", HTMLButtonElement),
-  joinForm: byId("join-form", HTMLFormElement),
-  joinCode: byId("join-code", HTMLInputElement),
-  lobby: byId("lobby", HTMLElement),
-  lobbyTitle: byId("lobby-title", HTMLHeadingElement),
-  lobbyCode: byId("lobby-code", HTMLParagraphElement),
-  lobbyStatus: byId("lobby-status", HTMLSpanElement),
-  copyLink: byId("copy-link", HTMLButtonElement),
-  cancel: byId("cancel", HTMLButtonElement),
-  hud: byId("hud", HTMLDivElement),
-  leave: byId("leave", HTMLButtonElement),
-  opponent: byId("opponent", HTMLSpanElement),
-  result: byId("result", HTMLElement),
-  resultTitle: byId("result-title", HTMLParagraphElement),
-  resultScore: byId("result-score", HTMLParagraphElement),
-  rematchStatus: byId("rematch-status", HTMLParagraphElement),
-  rematch: byId("rematch", HTMLButtonElement),
-  toMenu: byId("to-menu", HTMLButtonElement),
-  toast: byId("toast", HTMLDivElement),
-};
-
-const renderer = createRenderer(ui.stage);
-const input = createInput(ui.stage);
 const audio = createAudio();
 
-let match = createDemoMatch();
-let state: GameState = match.session.update(0, centerX()).state;
-let pendingConnection = 0;
+const screens = createScreens({
+  playBot(difficulty) {
+    startBotMatch(difficulty);
+  },
+  host() {
+    void host();
+  },
+  join(typedCode) {
+    const roomCode = parseRoomCode(typedCode);
+    if (roomCode === null) {
+      screens.toast("Enter the 5-character room code.");
+      return;
+    }
+    void join(roomCode);
+  },
+  leave() {
+    backToMenu();
+  },
+  rematch() {
+    active.session.requestRematch();
+  },
+  toggleSound: () => audio.toggle(),
+});
+
+const renderer = createRenderer(screens.stage);
+const input = createInput(screens.stage);
+
+let active = createDemoSession();
+let state: MatchState = active.session.update(0, centerX()).state;
+let connectAttempt = 0;
 let closeRoom: (() => void) | null = null;
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let untilLatencyRefresh = 0;
 
-function createDemoMatch(): Match {
+function createDemoSession(): ActiveSession {
   return {
     session: createBotSession("hard"),
     opponentName: "",
@@ -97,61 +86,49 @@ function createDemoMatch(): Match {
   };
 }
 
-function selectedDifficulty(): Difficulty {
-  const checked = document.querySelector<HTMLInputElement>(
-    'input[name="difficulty"]:checked',
-  );
-  return DIFFICULTIES.find((level) => level === checked?.value) ?? "medium";
-}
-
-function showOnly(screen: HTMLElement | null): void {
-  for (const element of [ui.menu, ui.lobby, ui.result]) {
-    element.hidden = element !== screen;
-  }
-  ui.hud.hidden = screen !== null || match.autopilot !== null;
-}
-
-function showToast(message: string): void {
-  ui.toast.textContent = message;
-  ui.toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    ui.toast.hidden = true;
-  }, TOAST_MS);
-}
-
-function startMatch(next: Match): void {
-  match.session.close();
-  match = next;
+function start(next: ActiveSession): void {
+  active.session.close();
+  active = next;
   renderer.reset();
-  ui.opponent.textContent = next.opponentName;
-  showOnly(next.autopilot === null ? null : ui.menu);
+  if (next.autopilot === null) {
+    screens.showPlaying(next.opponentName);
+  } else {
+    screens.showMenu();
+  }
 }
 
-function cancelConnection(): void {
-  pendingConnection++;
+function startBotMatch(difficulty: Difficulty): void {
+  start({
+    session: createBotSession(difficulty),
+    opponentName: `vs Bot · ${difficulty}`,
+    autopilot: null,
+  });
+}
+
+function cancelConnecting(): void {
+  connectAttempt++;
   closeRoom?.();
   closeRoom = null;
 }
 
 function backToMenu(): void {
-  cancelConnection();
+  cancelConnecting();
   history.replaceState(null, "", location.pathname + location.search);
-  startMatch(createDemoMatch());
+  start(createDemoSession());
 }
 
-function startOnlineMatch(session: Session, link: PeerLink): void {
+function startOnline(session: Session, link: PeerLink): void {
   closeRoom = null;
   link.onClose(() => {
-    if (match.session === session) {
+    if (active.session === session) {
       backToMenu();
-      showToast("Your opponent left the game.");
+      screens.toast("Your opponent left the game.");
     }
   });
-  startMatch({ session, opponentName: "vs Friend", autopilot: null });
+  start({ session, opponentName: "vs Friend", autopilot: null });
 }
 
-function describe(error: unknown): string {
+function messageFor(error: unknown): string {
   if (!(error instanceof NetworkError)) {
     return "Something went wrong. Please try again.";
   }
@@ -166,20 +143,20 @@ function describe(error: unknown): string {
   }
 }
 
-function showLobby(title: string, code: string, status: string): void {
-  ui.lobbyTitle.textContent = title;
-  ui.lobbyCode.textContent = code;
-  ui.lobbyStatus.textContent = status;
-  showOnly(ui.lobby);
+function failConnecting(attempt: number, error: unknown): void {
+  if (attempt === connectAttempt) {
+    backToMenu();
+    screens.toast(messageFor(error));
+  }
 }
 
 async function openAnyRoom(attempt = 1): Promise<{
-  readonly code: string;
+  readonly roomCode: string;
   readonly room: Room;
 }> {
-  const code = createRoomCode();
+  const roomCode = createRoomCode();
   try {
-    return { code, room: await openRoom(code) };
+    return { roomCode, room: await openRoom(roomCode) };
   } catch (error) {
     if (
       error instanceof NetworkError &&
@@ -193,54 +170,45 @@ async function openAnyRoom(attempt = 1): Promise<{
 }
 
 async function host(): Promise<void> {
-  const connection = ++pendingConnection;
-  ui.copyLink.hidden = true;
-  showLobby("Your room code", "·····", "Opening room…");
+  const attempt = ++connectAttempt;
+  screens.showOpeningRoom();
   try {
-    const { code, room } = await openAnyRoom();
-    if (connection !== pendingConnection) {
+    const { roomCode, room } = await openAnyRoom();
+    if (attempt !== connectAttempt) {
       room.close();
       return;
     }
     closeRoom = room.close;
-    ui.lobbyCode.textContent = code;
-    ui.lobbyStatus.textContent = "Waiting for an opponent…";
-    ui.copyLink.hidden = false;
-    ui.copyLink.dataset["link"] =
-      `${location.origin}${location.pathname}#${code}`;
+    screens.showRoomOpen(
+      roomCode,
+      `${location.origin}${location.pathname}#${roomCode}`,
+    );
     const link = await room.guest;
-    if (connection === pendingConnection) {
-      startOnlineMatch(createHostSession(link), link);
+    if (attempt === connectAttempt) {
+      startOnline(createHostSession(link), link);
     }
   } catch (error) {
-    if (connection === pendingConnection) {
-      backToMenu();
-      showToast(describe(error));
-    }
+    failConnecting(attempt, error);
   }
 }
 
-async function join(code: string): Promise<void> {
-  const connection = ++pendingConnection;
-  ui.copyLink.hidden = true;
-  showLobby("Joining room", code, "Connecting…");
+async function join(roomCode: string): Promise<void> {
+  const attempt = ++connectAttempt;
+  screens.showJoining(roomCode);
   try {
-    const link = await joinRoom(code);
-    if (connection !== pendingConnection) {
+    const link = await joinRoom(roomCode);
+    if (attempt !== connectAttempt) {
       link.close();
       return;
     }
-    startOnlineMatch(createGuestSession(link), link);
+    startOnline(createGuestSession(link), link);
   } catch (error) {
-    if (connection === pendingConnection) {
-      backToMenu();
-      showToast(describe(error));
-    }
+    failConnecting(attempt, error);
   }
 }
 
-function targetX(current: GameState, dt: number): number {
-  const { session, autopilot } = match;
+function targetX(current: MatchState, dt: number): number {
+  const { session, autopilot } = active;
   if (autopilot !== null) {
     return autopilot.move(current, dt);
   }
@@ -253,30 +221,24 @@ function targetX(current: GameState, dt: number): number {
   return current.paddles[side] + direction * FIELD.width;
 }
 
-function updateResult(frame: Frame): void {
-  if (match.autopilot !== null || !ui.lobby.hidden) {
-    return;
+function resultOf(frame: Frame): Result | null {
+  if (frame.state.phase !== "over") {
+    return null;
   }
-  const { state: current, rematchVotes } = frame;
-  const isOver = current.phase === "over";
-  if (isOver === ui.result.hidden) {
-    showOnly(isOver ? ui.result : null);
+  const local = active.session.localSide;
+  const opponent = opponentOf(local);
+  let rematch: RematchStatus = "none";
+  if (frame.rematchVotes.includes(local)) {
+    rematch = "waiting";
+  } else if (frame.rematchVotes.includes(opponent)) {
+    rematch = "challenged";
   }
-  if (!isOver) {
-    return;
-  }
-  const local = match.session.localSide;
-  const won = current.winner === local;
-  ui.resultTitle.textContent = won ? "YOU WIN" : "YOU LOSE";
-  ui.resultTitle.className = `result-title ${won ? "win" : "lose"}`;
-  ui.resultScore.textContent = `${String(current.score[local])} : ${String(current.score[opponentOf(local)])}`;
-  const waiting = rematchVotes.includes(local);
-  const challenged = rematchVotes.includes(opponentOf(local));
-  ui.rematch.disabled = waiting;
-  ui.rematchStatus.hidden = !waiting && !challenged;
-  ui.rematchStatus.textContent = waiting
-    ? "Waiting for your opponent…"
-    : "Your opponent wants a rematch!";
+  return {
+    won: frame.state.winner === local,
+    localScore: frame.state.score[local],
+    opponentScore: frame.state.score[opponent],
+    rematch,
+  };
 }
 
 function updateLatency(dt: number): void {
@@ -285,11 +247,12 @@ function updateLatency(dt: number): void {
     return;
   }
   untilLatencyRefresh = LATENCY_REFRESH_SECONDS;
-  const latency = match.session.latency();
-  ui.opponent.textContent =
+  const latency = active.session.latency();
+  screens.setOpponentLabel(
     latency === null
-      ? match.opponentName
-      : `${match.opponentName} · ${String(Math.round(latency))} ms`;
+      ? active.opponentName
+      : `${active.opponentName} · ${String(Math.round(latency))} ms`,
+  );
 }
 
 let lastTime = performance.now();
@@ -297,69 +260,23 @@ let lastTime = performance.now();
 function loop(now: number): void {
   const dt = Math.min((now - lastTime) / MS_PER_SECOND, MAX_FRAME_SECONDS);
   lastTime = now;
-  const frame = match.session.update(dt, targetX(state, dt));
+  const frame = active.session.update(dt, targetX(state, dt));
   state = frame.state;
-  renderer.draw(state, frame.events, match.session.localSide, dt);
-  if (match.autopilot === null) {
-    audio.play(frame.events, match.session.localSide);
-    updateResult(frame);
+  renderer.draw(state, frame.events, active.session.localSide, dt);
+  if (active.autopilot === null) {
+    audio.play(frame.events, active.session.localSide);
+    screens.showResult(resultOf(frame));
     updateLatency(dt);
   } else if (state.phase === "over") {
-    match.session.requestRematch();
+    active.session.requestRematch();
   }
   requestAnimationFrame(loop);
 }
 
-ui.sound.addEventListener("click", () => {
-  const enabled = audio.toggle();
-  ui.sound.setAttribute("aria-pressed", String(enabled));
-  ui.sound.textContent = enabled ? "🔊 Sound on" : "🔇 Sound off";
-});
-
-ui.playBot.addEventListener("click", () => {
-  const difficulty = selectedDifficulty();
-  startMatch({
-    session: createBotSession(difficulty),
-    opponentName: `vs Bot · ${difficulty}`,
-    autopilot: null,
-  });
-});
-
-ui.host.addEventListener("click", () => {
-  void host();
-});
-
-ui.joinForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const code = parseRoomCode(ui.joinCode.value);
-  if (code === null) {
-    showToast("Enter the 5-character room code.");
-    return;
-  }
-  void join(code);
-});
-
-ui.copyLink.addEventListener("click", () => {
-  const link = ui.copyLink.dataset["link"] ?? "";
-  void navigator.clipboard.writeText(link).then(() => {
-    ui.copyLink.textContent = "Copied!";
-    setTimeout(() => {
-      ui.copyLink.textContent = "Copy Invite Link";
-    }, COPIED_FEEDBACK_MS);
-  });
-});
-
-ui.cancel.addEventListener("click", backToMenu);
-ui.leave.addEventListener("click", backToMenu);
-ui.toMenu.addEventListener("click", backToMenu);
-ui.rematch.addEventListener("click", () => {
-  match.session.requestRematch();
-});
-
-const invitedCode = parseRoomCode(location.hash);
-if (invitedCode === null) {
-  showOnly(ui.menu);
+const invitedRoomCode = parseRoomCode(location.hash);
+if (invitedRoomCode === null) {
+  screens.showMenu();
 } else {
-  void join(invitedCode);
+  void join(invitedRoomCode);
 }
 requestAnimationFrame(loop);
