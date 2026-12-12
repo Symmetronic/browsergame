@@ -34,7 +34,7 @@
     "@commitlint/types": "21.3.0",
     "@eslint/js": "10.0.1",
     "@tsconfig/strictest": "2.0.9",
-    "@types/node": "24.19.4",
+    "@types/node": "26.6.11",
     "chrome-devtools-mcp": "1.15.0",
     "esbuild": "0.28.2",
     "eslint": "10.15.0",
