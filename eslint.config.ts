@@ -18,6 +18,12 @@ const RELATIVE_IMPORTS = {
   message: 'Import with the "#/" alias, e.g. "#/src/module.ts".',
 };
 
+const NON_STRING_ENUM_MEMBERS = {
+  selector: String.raw`TSEnumMember:not([initializer.type="Literal"][initializer.raw=/^["']/u])`,
+  message:
+    'Give every enum member a string value, e.g. Up = "up", so that values stay readable and enums have no reverse mapping.',
+};
+
 const noComments: Rule.RuleModule = {
   meta: {
     type: "suggestion",
@@ -125,6 +131,12 @@ const stylisticConfigs: Config[] = [
     rules: {
       "import-x/no-duplicates": "error",
       "import-x/no-useless-path-segments": "error",
+    },
+  },
+  {
+    name: "string-enums",
+    rules: {
+      "no-restricted-syntax": ["error", NON_STRING_ENUM_MEMBERS],
     },
   },
   {

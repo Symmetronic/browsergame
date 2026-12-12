@@ -1,5 +1,6 @@
 import { createFixtureProject } from "#/tests/utils/fixture-project.ts";
 import assert from "node:assert/strict";
+import type { SpawnSyncReturns } from "node:child_process";
 import { describe, it } from "node:test";
 
 interface Violation {
@@ -82,6 +83,28 @@ const ERASABLE_SYNTAX = `
   }
 `;
 
+const ENUM_SYNTAX = `export enum Direction { Up = "up", Down = "down" }`;
+
+const ENUM_SPEC = `
+  import assert from "node:assert/strict";
+  import { it } from "node:test";
+  import { Direction } from "../../src/direction.ts";
+  it("runs enums", () => { assert.equal(Direction.Up, "up"); });
+`;
+
+function runTestScriptOnEnum(): SpawnSyncReturns<string> {
+  using project = createFixtureProject({
+    filesCopiedFromRepository: ["package.json"],
+    linkNodeModules: true,
+    filesToWrite: {
+      "src/direction.ts": ENUM_SYNTAX,
+      "tests/specs/enum.spec.ts": ENUM_SPEC,
+    },
+  });
+
+  return project.run("env", ["-u", "NODE_TEST_CONTEXT", "npm", "test"]);
+}
+
 function violationFile(index: number): string {
   return `violation-${String(index)}.ts`;
 }
@@ -93,6 +116,7 @@ function typeCheckFixtureProject(): string {
     filesToWrite: {
       "shape.ts": "export interface Shape { readonly area: number }",
       "erasable.ts": ERASABLE_SYNTAX,
+      "enum.ts": ENUM_SYNTAX,
       ...Object.fromEntries(
         VIOLATIONS.map(({ source }, index) => [violationFile(index), source]),
       ),
@@ -107,6 +131,16 @@ describe("typescript", () => {
 
   it("tsconfig.json accepts syntax that Node.js can strip", () => {
     assert.doesNotMatch(output, /^erasable\.ts/mu, output);
+  });
+
+  it("tsconfig.json accepts enums", () => {
+    assert.doesNotMatch(output, /^enum\.ts/mu, output);
+  });
+
+  it("npm test runs code with enums, so that the runtime supports what tsconfig.json accepts", () => {
+    const result = runTestScriptOnEnum();
+
+    assert.equal(result.status, 0, result.stdout + result.stderr);
   });
 
   for (const [index, { description, error }] of VIOLATIONS.entries()) {
