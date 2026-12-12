@@ -1,0 +1,55 @@
+name: Dependabot auto-merge
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .devcontainer
+          load: true
+          tags: devcontainer
+          cache-from: type=gha
+
+      - name: Check for new vulnerabilities
+        id: audit
+        run: |
+          set -o pipefail
+          audit() { { docker run --rm -e CI=true -v "$1":/workspace -w /workspace devcontainer npm run --silent audit:check -- --json || true; } | jq -r '.vulnerabilities | if type == "object" then .[].via[] | objects | .url // error("Advisory without URL in npm audit output") else error("Unexpected npm audit output") end' | sort -u; }
+          git fetch --depth=1 origin "$GITHUB_BASE_REF"
+          mkdir -p "$RUNNER_TEMP/base"
+          for f in package.json package-lock.json; do git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/base/$f"; done
+          base=$(audit "$RUNNER_TEMP/base")
+          head=$(audit "$GITHUB_WORKSPACE")
+          new=$(comm -13 <(echo "$base") <(echo "$head"))
+          [ -z "$new" ] || { echo "::error::New vulnerabilities:%0A${new//$'\n'/%0A}"; exit 1; }
+
+      - name: Disable auto-merge on new vulnerabilities
+        if: failure() && steps.audit.outcome == 'failure'
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --disable-auto "$PR_URL" || true
+
+      - name: Enable auto-merge
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --squash "$PR_URL"

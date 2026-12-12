@@ -1,0 +1,59 @@
+{
+  "name": "app",
+  "version": "0.1.0",
+  "private": true,
+  "author": "Simon Hochholzer <simon@symmetronic.com>",
+  "license": "MIT",
+  "type": "module",
+  "imports": {
+    "#/*": "./*"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "audit:check": "npm audit",
+    "audit:fix": "npm audit fix",
+    "build": "true",
+    "check": "npm run format:check && npm run type:check && npm run lint:check && npm run license:check",
+    "fix": "npm run lint:fix; npm run format:fix",
+    "format:check": "prettier --check .",
+    "format:fix": "prettier --write .",
+    "license:check": "license-checker-rseidelsohn --excludePrivatePackages --summary --onlyAllow \"0BSD;Apache-2.0;BSD-2-Clause;BSD-3-Clause;BlueOak-1.0.0;CC-BY-3.0;CC-BY-4.0;CC0-1.0;ISC;MIT;Python-2.0;Unlicense;Zlib\"",
+    "lint:check": "knip && eslint --max-warnings=0 .",
+    "lint:fix": "knip --fix; npm install && eslint --fix .",
+    "prepare": "husky",
+    "test": "node --experimental-transform-types --test \"tests/specs/**/*.spec.ts\"",
+    "type:check": "tsc --noEmit",
+    "verify": "npm run check && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.2.4",
+    "@commitlint/types": "21.3.0",
+    "@eslint/js": "10.0.1",
+    "@tsconfig/strictest": "2.0.9",
+    "@types/node": "24.19.4",
+    "chrome-devtools-mcp": "1.15.0",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-plugin-import-x": "4.19.0",
+    "husky": "9.1.7",
+    "jiti": "2.7.0",
+    "knip": "6.48.0",
+    "license-checker-rseidelsohn": "5.0.1",
+    "lint-staged": "17.6.3",
+    "prettier": "3.10.2",
+    "prettier-plugin-organize-imports": "4.3.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  },
+  "overrides": {
+    "license-checker-rseidelsohn": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8",
+      "tar": "^8.0.2"
+    }
+  }
+}
