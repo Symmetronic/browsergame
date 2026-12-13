@@ -1,12 +1,13 @@
-import { Simulation } from "#/src/game/simulation.ts";
+import {
+  approach,
+  centerX,
+  predictLandingX,
+  type MatchState,
+  type Random,
+  type Side,
+} from "#/src/game/simulation.ts";
 
-export interface Bot {
-  readonly move: (state: Simulation.MatchState, dt: number) => number;
-}
-
-export declare namespace Bot {
-  type Difficulty = "easy" | "medium" | "hard";
-}
+export type Difficulty = "easy" | "medium" | "hard";
 
 interface BotSkill {
   readonly reactionTime: number;
@@ -14,7 +15,7 @@ interface BotSkill {
   readonly aimError: number;
 }
 
-const SKILLS: Readonly<Record<Bot.Difficulty, BotSkill>> = {
+const SKILLS: Readonly<Record<Difficulty, BotSkill>> = {
   easy: { reactionTime: 0.35, maxSpeed: 6, aimError: 0.9 },
   medium: { reactionTime: 0.2, maxSpeed: 9, aimError: 0.55 },
   hard: { reactionTime: 0.1, maxSpeed: 12, aimError: 0.3 },
@@ -26,19 +27,23 @@ const READABLE_BALL_SPEED = 8;
 
 const ANGLED_SHOT_OFFSET = 0.5;
 
-function create(
-  difficulty: Bot.Difficulty,
-  side: Simulation.Side,
-  random: Simulation.Random = Math.random,
+export interface Bot {
+  readonly move: (state: MatchState, dt: number) => number;
+}
+
+export function createBot(
+  difficulty: Difficulty,
+  side: Side,
+  random: Random = Math.random,
 ): Bot {
   const skill = SKILLS[difficulty];
-  let target = Simulation.centerX();
+  let target = centerX();
   let untilDecision = 0;
 
-  function decide(state: Simulation.MatchState): number {
-    const landing = Simulation.predictLandingX(state.ball, side);
+  function decide(state: MatchState): number {
+    const landing = predictLandingX(state.ball, side);
     if (landing === null) {
-      return Simulation.centerX();
+      return centerX();
     }
     const speed = Math.hypot(state.ball.vx, state.ball.vy);
     const misjudgement = skill.aimError * (speed / READABLE_BALL_SPEED);
@@ -55,14 +60,7 @@ function create(
         target = decide(state);
         untilDecision = skill.reactionTime;
       }
-      return Simulation.approach(
-        state.paddles[side],
-        target,
-        skill.maxSpeed,
-        dt,
-      );
+      return approach(state.paddles[side], target, skill.maxSpeed, dt);
     },
   };
 }
-
-export const Bot = { create } as const;

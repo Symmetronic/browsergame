@@ -1,6 +1,15 @@
-import { Bot } from "#/src/game/bot.ts";
-import { Simulation } from "#/src/game/simulation.ts";
-import { Random } from "#/tests/utils/random.ts";
+import { createBot, type Difficulty } from "#/src/game/bot.ts";
+import {
+  centerX,
+  createMatch,
+  FIELD,
+  paddleY,
+  step,
+  withPaddle,
+  type MatchState,
+  type Side,
+} from "#/src/game/simulation.ts";
+import { createSeededRandom } from "#/tests/utils/random.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -27,28 +36,20 @@ const MAX_MATCH_FRAMES = MAX_MATCH_SECONDS * FRAMES_PER_SECOND;
 const SETTLE_SECONDS = 2;
 
 function playMatch(
-  south: Bot.Difficulty,
-  north: Bot.Difficulty,
+  south: Difficulty,
+  north: Difficulty,
   seed: number,
-): Simulation.Side | null {
-  const random = Random.createSeeded(seed);
+): Side | null {
+  const random = createSeededRandom(seed);
   const bots = {
-    south: Bot.create(south, "south", random),
-    north: Bot.create(north, "north", random),
+    south: createBot(south, "south", random),
+    north: createBot(north, "north", random),
   };
-  let state = Simulation.createMatch();
+  let state = createMatch();
   for (let frame = 0; frame < MAX_MATCH_FRAMES; frame++) {
-    state = Simulation.withPaddle(
-      state,
-      "south",
-      bots.south.move(state, FRAME),
-    );
-    state = Simulation.withPaddle(
-      state,
-      "north",
-      bots.north.move(state, FRAME),
-    );
-    state = Simulation.step(state, FRAME, random).state;
+    state = withPaddle(state, "south", bots.south.move(state, FRAME));
+    state = withPaddle(state, "north", bots.north.move(state, FRAME));
+    state = step(state, FRAME, random).state;
     if (state.winner !== null) {
       return state.winner;
     }
@@ -57,30 +58,25 @@ function playMatch(
 }
 
 function settle(
-  state: Simulation.MatchState,
-  difficulty: Bot.Difficulty,
-  side: Simulation.Side,
-): Simulation.MatchState {
-  const bot = Bot.create(difficulty, side, () => FRACTION.half);
+  state: MatchState,
+  difficulty: Difficulty,
+  side: Side,
+): MatchState {
+  const bot = createBot(difficulty, side, () => FRACTION.half);
   let current = state;
   for (let time = 0; time < SETTLE_SECONDS; time += FRAME) {
-    current = Simulation.withPaddle(current, side, bot.move(current, FRAME));
+    current = withPaddle(current, side, bot.move(current, FRAME));
   }
   return current;
 }
 
 describe("bot", () => {
   it("moves its paddle to where the ball will land", () => {
-    const landing = Simulation.FIELD.width * FRACTION.fifth;
-    const game: Simulation.MatchState = {
-      ...Simulation.createMatch(),
+    const landing = FIELD.width * FRACTION.fifth;
+    const game: MatchState = {
+      ...createMatch(),
       phase: "playing",
-      ball: {
-        x: landing,
-        y: Simulation.paddleY("north") + 1,
-        vx: 0,
-        vy: -CRAWLING_SPEED,
-      },
+      ball: { x: landing, y: paddleY("north") + 1, vx: 0, vy: -CRAWLING_SPEED },
     };
 
     const state = settle(game, "hard", "north");
@@ -89,20 +85,15 @@ describe("bot", () => {
   });
 
   it("returns to the middle while the ball moves away", () => {
-    const game: Simulation.MatchState = {
-      ...Simulation.withPaddle(Simulation.createMatch(), "south", 0),
+    const game: MatchState = {
+      ...withPaddle(createMatch(), "south", 0),
       phase: "playing",
-      ball: {
-        x: 0,
-        y: Simulation.FIELD.height * FRACTION.half,
-        vx: 0,
-        vy: -SPEED,
-      },
+      ball: { x: 0, y: FIELD.height * FRACTION.half, vx: 0, vy: -SPEED },
     };
 
     const state = settle(game, "easy", "south");
 
-    assert.equal(state.paddles.south, Simulation.centerX());
+    assert.equal(state.paddles.south, centerX());
   });
 
   it("finishes a match against another bot", () => {

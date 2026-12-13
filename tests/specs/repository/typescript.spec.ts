@@ -1,4 +1,4 @@
-import { FixtureProject } from "#/tests/utils/fixture-project.ts";
+import { createFixtureProject } from "#/tests/utils/fixture-project.ts";
 import assert from "node:assert/strict";
 import type { SpawnSyncReturns } from "node:child_process";
 import { describe, it } from "node:test";
@@ -93,7 +93,7 @@ const ENUM_SPEC = `
 `;
 
 function runTestScriptOnEnum(): SpawnSyncReturns<string> {
-  using project = FixtureProject.create({
+  using project = createFixtureProject({
     filesCopiedFromRepository: ["package.json"],
     linkNodeModules: true,
     filesToWrite: {
@@ -110,7 +110,7 @@ function violationFile(index: number): string {
 }
 
 function typeCheckFixtureProject(): string {
-  using project = FixtureProject.create({
+  using project = createFixtureProject({
     filesCopiedFromRepository: ["package.json", "tsconfig.json"],
     linkNodeModules: true,
     filesToWrite: {

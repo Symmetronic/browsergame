@@ -1,4 +1,4 @@
-import { ProjectDirectory } from "#/tests/utils/project-directory.ts";
+import { PROJECT_DIRECTORY } from "#/tests/utils/project-directory.ts";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import {
   cpSync,
@@ -17,7 +17,7 @@ interface FixtureProjectOptions {
   readonly linkNodeModules?: boolean;
 }
 
-export interface FixtureProject extends Disposable {
+interface FixtureProject extends Disposable {
   readonly directory: string;
   readonly run: (
     command: string,
@@ -25,7 +25,7 @@ export interface FixtureProject extends Disposable {
   ) => SpawnSyncReturns<string>;
 }
 
-function create({
+export function createFixtureProject({
   filesToWrite = {},
   filesCopiedFromRepository = [],
   linkNodeModules = false,
@@ -33,11 +33,11 @@ function create({
   const directory = mkdtempSync(join(tmpdir(), "fixture-"));
 
   for (const file of filesCopiedFromRepository) {
-    cpSync(join(ProjectDirectory.PATH, file), join(directory, file));
+    cpSync(join(PROJECT_DIRECTORY, file), join(directory, file));
   }
   if (linkNodeModules) {
     symlinkSync(
-      join(ProjectDirectory.PATH, "node_modules"),
+      join(PROJECT_DIRECTORY, "node_modules"),
       join(directory, "node_modules"),
     );
   }
@@ -62,5 +62,3 @@ function create({
     },
   };
 }
-
-export const FixtureProject = { create } as const;

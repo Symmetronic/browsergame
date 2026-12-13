@@ -1,7 +1,7 @@
 import settings from "#/.claude/settings.json" with { type: "json" };
 import mcp from "#/.mcp.json" with { type: "json" };
-import { Hooks } from "#/tests/utils/hooks.ts";
-import { Mcp } from "#/tests/utils/mcp.ts";
+import { preToolUseHooksBlock } from "#/tests/utils/hooks.ts";
+import { connectMcpServer } from "#/tests/utils/mcp.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -54,7 +54,7 @@ describe("agents", () => {
   it(".claude/settings.json blocks Bash commands that reference .env files, so that secrets stay out of the model context", () => {
     for (const command of COMMANDS_THAT_READ_ENV_FILES) {
       assert.ok(
-        Hooks.preToolUseBlocks("Bash", { command }),
+        preToolUseHooksBlock("Bash", { command }),
         `must block: ${command}`,
       );
     }
@@ -63,7 +63,7 @@ describe("agents", () => {
   it(".claude/settings.json allows Bash commands that do not reference .env files", () => {
     for (const command of COMMANDS_THAT_DO_NOT_READ_ENV_FILES) {
       assert.ok(
-        !Hooks.preToolUseBlocks("Bash", { command }),
+        !preToolUseHooksBlock("Bash", { command }),
         `must allow: ${command}`,
       );
     }
@@ -73,7 +73,7 @@ describe("agents", () => {
     for (const tool of PAGE_OPENING_TOOLS) {
       for (const url of LOCAL_URLS) {
         assert.ok(
-          !Hooks.preToolUseBlocks(tool, { url }),
+          !preToolUseHooksBlock(tool, { url }),
           `${tool} must allow ${url}`,
         );
       }
@@ -84,7 +84,7 @@ describe("agents", () => {
     for (const tool of PAGE_OPENING_TOOLS) {
       for (const url of NON_LOCAL_URLS) {
         assert.ok(
-          Hooks.preToolUseBlocks(tool, { url }),
+          preToolUseHooksBlock(tool, { url }),
           `${tool} must block ${url}`,
         );
       }
@@ -102,7 +102,7 @@ describe("agents", () => {
     ".mcp.json starts a chrome-devtools MCP server that can open pages in the Dev Container's browser",
     { timeout: BROWSER_STARTUP_TIMEOUT_MS },
     async () => {
-      await using client = await Mcp.connectServer(
+      await using client = await connectMcpServer(
         mcp.mcpServers["chrome-devtools"],
       );
 

@@ -1,24 +1,28 @@
-import type { Simulation } from "#/src/game/simulation.ts";
+import type {
+  Ball,
+  MatchEvent,
+  MatchState,
+  Phase,
+  Side,
+} from "#/src/game/simulation.ts";
 
-export declare namespace Protocol {
-  type GuestMessage =
-    | { readonly type: "paddle"; readonly x: number }
-    | { readonly type: "rematch" }
-    | {
-        readonly type: "ping";
-        readonly sentAt: number;
-        readonly latency: number;
-      };
+export type GuestMessage =
+  | { readonly type: "paddle"; readonly x: number }
+  | { readonly type: "rematch" }
+  | {
+      readonly type: "ping";
+      readonly sentAt: number;
+      readonly latency: number;
+    };
 
-  type HostMessage =
-    | {
-        readonly type: "snapshot";
-        readonly state: Simulation.MatchState;
-        readonly events: readonly Simulation.MatchEvent[];
-        readonly rematchVotes: readonly Simulation.Side[];
-      }
-    | { readonly type: "pong"; readonly sentAt: number };
-}
+export type HostMessage =
+  | {
+      readonly type: "snapshot";
+      readonly state: MatchState;
+      readonly events: readonly MatchEvent[];
+      readonly rematchVotes: readonly Side[];
+    }
+  | { readonly type: "pong"; readonly sentAt: number };
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -30,17 +34,17 @@ function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function isSide(value: unknown): value is Simulation.Side {
+function isSide(value: unknown): value is Side {
   return value === "south" || value === "north";
 }
 
-function isPhase(value: unknown): value is Simulation.Phase {
+function isPhase(value: unknown): value is Phase {
   return value === "serving" || value === "playing" || value === "over";
 }
 
 function parseSideRecord(
   value: unknown,
-): Readonly<Record<Simulation.Side, number>> | null {
+): Readonly<Record<Side, number>> | null {
   if (
     !isFields(value) ||
     !isNumber(value["south"]) ||
@@ -51,7 +55,7 @@ function parseSideRecord(
   return { south: value["south"], north: value["north"] };
 }
 
-function parseBall(value: unknown): Simulation.Ball | null {
+function parseBall(value: unknown): Ball | null {
   if (!isFields(value)) {
     return null;
   }
@@ -61,7 +65,7 @@ function parseBall(value: unknown): Simulation.Ball | null {
     : null;
 }
 
-function parseState(value: unknown): Simulation.MatchState | null {
+function parseState(value: unknown): MatchState | null {
   if (!isFields(value)) {
     return null;
   }
@@ -83,7 +87,7 @@ function parseState(value: unknown): Simulation.MatchState | null {
   return { ball, paddles, score, phase, countdown, winner, receiver };
 }
 
-function parseEvent(value: unknown): Simulation.MatchEvent | null {
+function parseEvent(value: unknown): MatchEvent | null {
   if (!isFields(value)) {
     return null;
   }
@@ -125,7 +129,7 @@ function parseAll<T>(
   return items;
 }
 
-function parseGuestMessage(data: unknown): Protocol.GuestMessage | null {
+export function parseGuestMessage(data: unknown): GuestMessage | null {
   if (!isFields(data)) {
     return null;
   }
@@ -148,7 +152,7 @@ function parseGuestMessage(data: unknown): Protocol.GuestMessage | null {
   }
 }
 
-function parseHostMessage(data: unknown): Protocol.HostMessage | null {
+export function parseHostMessage(data: unknown): HostMessage | null {
   if (!isFields(data)) {
     return null;
   }
@@ -173,5 +177,3 @@ function parseHostMessage(data: unknown): Protocol.HostMessage | null {
     }
   }
 }
-
-export const Protocol = { parseGuestMessage, parseHostMessage } as const;

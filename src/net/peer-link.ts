@@ -7,20 +7,14 @@ export interface PeerLink {
   readonly close: () => void;
 }
 
-export declare namespace PeerLink {
-  interface Room {
-    readonly guest: Promise<PeerLink>;
-    readonly close: () => void;
-  }
-
-  type NetworkErrorKind = "room-taken" | "room-not-found" | "unreachable";
-
-  type NetworkError = InstanceType<(typeof PeerLink)["NetworkError"]>;
+export interface Room {
+  readonly guest: Promise<PeerLink>;
+  readonly close: () => void;
 }
 
-type NetworkErrorKind = PeerLink.NetworkErrorKind;
+export type NetworkErrorKind = "room-taken" | "room-not-found" | "unreachable";
 
-class NetworkError extends Error {
+export class NetworkError extends Error {
   public readonly kind: NetworkErrorKind;
 
   public constructor(kind: NetworkErrorKind) {
@@ -104,7 +98,7 @@ function linkOf(peer: Peer, connection: DataConnection): PeerLink {
   };
 }
 
-function openRoom(roomCode: string): Promise<PeerLink.Room> {
+export function openRoom(roomCode: string): Promise<Room> {
   const peer = new Peer(peerIdOf(roomCode));
   let hasGuest = false;
   return new Promise((resolveRoom, rejectRoom) => {
@@ -137,7 +131,7 @@ function openRoom(roomCode: string): Promise<PeerLink.Room> {
   });
 }
 
-function joinRoom(roomCode: string): Promise<PeerLink> {
+export function joinRoom(roomCode: string): Promise<PeerLink> {
   const peer = new Peer();
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -171,5 +165,3 @@ function joinRoom(roomCode: string): Promise<PeerLink> {
     });
   });
 }
-
-export const PeerLink = { openRoom, joinRoom, NetworkError } as const;

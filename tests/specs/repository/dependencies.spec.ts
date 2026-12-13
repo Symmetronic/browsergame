@@ -1,6 +1,10 @@
 import packageJson from "#/package.json" with { type: "json" };
-import { Assert } from "#/tests/utils/assert.ts";
-import { FixtureProject } from "#/tests/utils/fixture-project.ts";
+import {
+  assertIsNumber,
+  assertIsObject,
+  assertIsString,
+} from "#/tests/utils/assert.ts";
+import { createFixtureProject } from "#/tests/utils/fixture-project.ts";
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -33,8 +37,8 @@ const NPM_INSTALL_ARGS = ["install", "--no-audit", "--no-fund"] as const;
 function createProjectWithDependency(
   specifier: string,
   filesToWrite: Readonly<Record<string, string>> = {},
-): FixtureProject {
-  return FixtureProject.create({
+): ReturnType<typeof createFixtureProject> {
+  return createFixtureProject({
     filesCopiedFromRepository: [".npmrc"],
     filesToWrite: {
       "package.json": JSON.stringify({
@@ -55,13 +59,10 @@ describe("dependencies", () => {
   it("package.json pins direct dependencies to exact versions, so that upgrades are deliberate", () => {
     for (const property of DEPENDENCY_PROPERTIES) {
       const dependencies = packageJsonProperties[property] ?? {};
-      Assert.isObject(dependencies, `${property} must be an object`);
+      assertIsObject(dependencies, `${property} must be an object`);
 
       for (const [name, version] of Object.entries(dependencies)) {
-        Assert.isString(
-          version,
-          `${property}.${name} must be a version string`,
-        );
+        assertIsString(version, `${property}.${name} must be a version string`);
         assert.match(
           version,
           EXACT_VERSION,
@@ -73,7 +74,7 @@ describe("dependencies", () => {
 
   it("package.json overrides set exact or caret versions, so that they act as a safety floor for transitive dependencies while the lockfile pins the resolved version", () => {
     const assertOverrides = (overrides: unknown, path: string): void => {
-      Assert.isObject(overrides, `${path} must be an object`);
+      assertIsObject(overrides, `${path} must be an object`);
 
       for (const [name, value] of Object.entries(overrides)) {
         const entryPath = `${path}.${name}`;
@@ -83,7 +84,7 @@ describe("dependencies", () => {
           continue;
         }
 
-        Assert.isString(value, `${entryPath} must be a version string`);
+        assertIsString(value, `${entryPath} must be a version string`);
         assert.match(
           value,
           EXACT_OR_CARET_VERSION,
@@ -100,7 +101,7 @@ describe("dependencies", () => {
       encoding: "utf8",
     });
     const config: unknown = JSON.parse(result.stdout);
-    Assert.isObject(config, "npm config must be an object");
+    assertIsObject(config, "npm config must be an object");
 
     assert.partialDeepStrictEqual(config, {
       "allow-git": "none",
@@ -111,7 +112,7 @@ describe("dependencies", () => {
     });
 
     const minReleaseAge = config["min-release-age"];
-    Assert.isNumber(minReleaseAge, "min-release-age must be a number");
+    assertIsNumber(minReleaseAge, "min-release-age must be a number");
     assert.ok(
       minReleaseAge >= MINIMUM_RELEASE_AGE_IN_DAYS,
       `min-release-age must be at least ${String(MINIMUM_RELEASE_AGE_IN_DAYS)} days, got ${String(minReleaseAge)}`,

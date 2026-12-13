@@ -1,5 +1,5 @@
-import { Assert } from "#/tests/utils/assert.ts";
-import { FixtureProject } from "#/tests/utils/fixture-project.ts";
+import { assertIsObject } from "#/tests/utils/assert.ts";
+import { createFixtureProject } from "#/tests/utils/fixture-project.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -67,50 +67,16 @@ const VIOLATIONS: readonly Violation[] = [
     rule: "no-restricted-syntax",
     source: `export enum Level { Low = 1 }`,
   },
-  {
-    description: "exports not named after the module",
-    rule: "narrow-modules/single-export",
-    source: `export const value = 1;`,
-  },
-  {
-    description: "default exports",
-    rule: "narrow-modules/single-export",
-    source: `export default 1;`,
-  },
-  {
-    description: "re-exports",
-    rule: "narrow-modules/single-export",
-    source: `export * from "#/src/value.ts";`,
-  },
-  {
-    description: "export lists",
-    rule: "narrow-modules/single-export",
-    source: `const value = 1;
-      export { value };`,
-  },
-  {
-    description: "namespaces with runtime code",
-    rule: "@typescript-eslint/no-namespace",
-    source: `export namespace Values { export const one = 1; }`,
-  },
 ];
 
-const CLEAN_SOURCE = `import { Value } from "#/src/value.ts";
+const CLEAN_SOURCE = `import { value } from "#/src/value.ts";
 
-enum Direction {
+export const copy = value;
+
+export enum Direction {
   Up = "up",
   Down = "down",
 }
-
-export interface Clean {
-  readonly direction: Direction;
-}
-
-export declare namespace Clean {
-  type Copy = typeof Value;
-}
-
-export const Clean = { copy: Value, up: Direction.Up } as const;
 `;
 
 function violationFile(index: number): string {
@@ -118,7 +84,7 @@ function violationFile(index: number): string {
 }
 
 function lintFixtureProject(): ReadonlyMap<string, readonly unknown[]> {
-  using project = FixtureProject.create({
+  using project = createFixtureProject({
     filesCopiedFromRepository: [
       "eslint.config.ts",
       "package.json",
@@ -126,7 +92,7 @@ function lintFixtureProject(): ReadonlyMap<string, readonly unknown[]> {
     ],
     linkNodeModules: true,
     filesToWrite: {
-      "src/value.ts": "export const Value = 1;\n",
+      "src/value.ts": "export const value = 1;\n",
       "src/clean.ts": CLEAN_SOURCE,
       ...Object.fromEntries(
         VIOLATIONS.map(({ source }, index) => [violationFile(index), source]),
@@ -140,13 +106,13 @@ function lintFixtureProject(): ReadonlyMap<string, readonly unknown[]> {
 
   return new Map(
     reports.map((report: unknown) => {
-      Assert.isObject(report, "ESLint must report an object per file");
+      assertIsObject(report, "ESLint must report an object per file");
       assert.ok(Array.isArray(report["messages"]));
       const file = String(report["filePath"]).slice(
         project.directory.length + 1,
       );
       const rules = report["messages"].map((message: unknown) => {
-        Assert.isObject(message, "ESLint must report message objects");
+        assertIsObject(message, "ESLint must report message objects");
         return message["ruleId"];
       });
       return [file, rules];
@@ -174,7 +140,7 @@ describe("linting", () => {
 
   describe("knip", () => {
     it("knip rejects unused files and dependencies", () => {
-      using project = FixtureProject.create({
+      using project = createFixtureProject({
         linkNodeModules: true,
         filesToWrite: {
           "package.json": JSON.stringify({

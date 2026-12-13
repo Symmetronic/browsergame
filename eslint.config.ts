@@ -3,7 +3,6 @@ import type { Rule } from "eslint";
 import prettierConfig from "eslint-config-prettier/flat";
 import { importX } from "eslint-plugin-import-x";
 import { defineConfig, globalIgnores } from "eslint/config";
-import { basename } from "node:path";
 import tseslint from "typescript-eslint";
 
 type Config = Parameters<typeof defineConfig>[number];
@@ -13,8 +12,6 @@ const MAX_DEPTH = 3;
 const SOURCE_FILES = "src/**/*.ts";
 
 const TEST_FILES = "tests/**/*.ts";
-
-const MODULE_FILES = [SOURCE_FILES, "tests/utils/**/*.ts"];
 
 const RELATIVE_IMPORTS = {
   regex: String.raw`^\.\.?/`,
@@ -43,74 +40,6 @@ const noComments: Rule.RuleModule = {
           if (comment.loc) {
             context.report({ loc: comment.loc, messageId: "comment" });
           }
-        }
-      },
-    };
-  },
-};
-
-function moduleNameOf(filename: string): string {
-  return basename(filename)
-    .replace(/\.[^.]*$/u, "")
-    .split(/[-.]/u)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join("");
-}
-
-function declaredNameOf(node: unknown): string {
-  if (
-    typeof node === "object" &&
-    node !== null &&
-    "id" in node &&
-    typeof node.id === "object" &&
-    node.id !== null &&
-    "name" in node.id &&
-    typeof node.id.name === "string"
-  ) {
-    return node.id.name;
-  }
-  return "";
-}
-
-function declaredNamesOf(declaration: object): readonly string[] {
-  if (
-    "declarations" in declaration &&
-    Array.isArray(declaration.declarations)
-  ) {
-    return declaration.declarations.map((declarator: unknown) =>
-      declaredNameOf(declarator),
-    );
-  }
-  return [declaredNameOf(declaration)];
-}
-
-const singleExport: Rule.RuleModule = {
-  meta: {
-    type: "suggestion",
-    messages: {
-      name: 'Export only "{{moduleName}}", named after this module, and reach everything else through it, e.g. {{moduleName}}.member or {{moduleName}}.Type.',
-      form: 'Export "{{moduleName}}" by declaring it, e.g. export const {{moduleName}} = { ... }, not with export default, export * or export { ... }.',
-    },
-    schema: [],
-  },
-  create(context) {
-    const moduleName = moduleNameOf(context.filename);
-    return {
-      ExportDefaultDeclaration(node) {
-        context.report({ node, messageId: "form", data: { moduleName } });
-      },
-      ExportAllDeclaration(node) {
-        context.report({ node, messageId: "form", data: { moduleName } });
-      },
-      ExportNamedDeclaration(node) {
-        if (!node.declaration) {
-          context.report({ node, messageId: "form", data: { moduleName } });
-          return;
-        }
-        if (
-          declaredNamesOf(node.declaration).some((name) => name !== moduleName)
-        ) {
-          context.report({ node, messageId: "name", data: { moduleName } });
         }
       },
     };
@@ -197,17 +126,6 @@ const stylisticConfigs: Config[] = [
     },
   },
   tseslint.configs.stylisticTypeChecked,
-  {
-    name: "narrow-modules",
-    files: MODULE_FILES,
-    plugins: {
-      "narrow-modules": { rules: { "single-export": singleExport } },
-    },
-    rules: {
-      "narrow-modules/single-export": "error",
-      "@typescript-eslint/no-namespace": ["error", { allowDeclarations: true }],
-    },
-  },
   {
     name: "clean-imports",
     rules: {

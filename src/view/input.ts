@@ -9,7 +9,7 @@ const LEFT_KEYS = new Set(["ArrowLeft", "a", "A"]);
 
 const RIGHT_KEYS = new Set(["ArrowRight", "d", "D"]);
 
-function create(surface: HTMLElement): Input {
+export function createInput(surface: HTMLElement): Input {
   let pointerX: number | null = null;
   let left = false;
   let right = false;
@@ -52,5 +52,3 @@ function create(surface: HTMLElement): Input {
     },
   };
 }
-
-export const Input = { create } as const;

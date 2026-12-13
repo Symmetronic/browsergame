@@ -1,4 +1,22 @@
-import type { Bot } from "#/src/game/bot.ts";
+import type { Difficulty } from "#/src/game/bot.ts";
+
+export interface ScreenActions {
+  readonly playBot: (difficulty: Difficulty) => void;
+  readonly host: () => void;
+  readonly join: (typedCode: string) => void;
+  readonly leave: () => void;
+  readonly rematch: () => void;
+  readonly toggleSound: () => boolean;
+}
+
+export type RematchStatus = "none" | "waiting" | "challenged";
+
+export interface Result {
+  readonly won: boolean;
+  readonly localScore: number;
+  readonly opponentScore: number;
+  readonly rematch: RematchStatus;
+}
 
 export interface Screens {
   readonly stage: HTMLElement;
@@ -7,38 +25,18 @@ export interface Screens {
   readonly showRoomOpen: (roomCode: string, inviteLink: string) => void;
   readonly showJoining: (roomCode: string) => void;
   readonly showPlaying: (opponentLabel: string) => void;
-  readonly showResult: (result: Screens.Result | null) => void;
+  readonly showResult: (result: Result | null) => void;
   readonly setOpponentLabel: (label: string) => void;
   readonly toast: (message: string) => void;
-}
-
-export declare namespace Screens {
-  interface Actions {
-    readonly playBot: (difficulty: Bot.Difficulty) => void;
-    readonly host: () => void;
-    readonly join: (typedCode: string) => void;
-    readonly leave: () => void;
-    readonly rematch: () => void;
-    readonly toggleSound: () => boolean;
-  }
-
-  type RematchStatus = "none" | "waiting" | "challenged";
-
-  interface Result {
-    readonly won: boolean;
-    readonly localScore: number;
-    readonly opponentScore: number;
-    readonly rematch: RematchStatus;
-  }
 }
 
 const TOAST_MS = 4000;
 
 const COPIED_FEEDBACK_MS = 1500;
 
-const DIFFICULTIES: readonly Bot.Difficulty[] = ["easy", "medium", "hard"];
+const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard"];
 
-const REMATCH_TEXT: Readonly<Record<Screens.RematchStatus, string>> = {
+const REMATCH_TEXT: Readonly<Record<RematchStatus, string>> = {
   none: "",
   waiting: "Waiting for your opponent…",
   challenged: "Your opponent wants a rematch!",
@@ -52,14 +50,14 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
   return element;
 }
 
-function selectedDifficulty(): Bot.Difficulty {
+function selectedDifficulty(): Difficulty {
   const checked = document.querySelector<HTMLInputElement>(
     'input[name="difficulty"]:checked',
   );
   return DIFFICULTIES.find((level) => level === checked?.value) ?? "medium";
 }
 
-function create(actions: Screens.Actions): Screens {
+export function createScreens(actions: ScreenActions): Screens {
   const ui = {
     stage: byId("stage", HTMLDivElement),
     sound: byId("sound", HTMLButtonElement),
@@ -176,5 +174,3 @@ function create(actions: Screens.Actions): Screens {
     },
   };
 }
-
-export const Screens = { create } as const;

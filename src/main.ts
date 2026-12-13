@@ -1,12 +1,33 @@
-import { Bot } from "#/src/game/bot.ts";
-import { Session } from "#/src/game/session.ts";
-import { Simulation } from "#/src/game/simulation.ts";
-import { PeerLink } from "#/src/net/peer-link.ts";
-import { RoomCode } from "#/src/net/room-code.ts";
-import { Audio } from "#/src/view/audio.ts";
-import { Input } from "#/src/view/input.ts";
-import { Renderer } from "#/src/view/renderer.ts";
-import { Screens } from "#/src/view/screens.ts";
+import { createBot, type Bot, type Difficulty } from "#/src/game/bot.ts";
+import {
+  createBotSession,
+  createGuestSession,
+  createHostSession,
+  type Frame,
+  type Session,
+} from "#/src/game/session.ts";
+import {
+  centerX,
+  FIELD,
+  opponentOf,
+  type MatchState,
+} from "#/src/game/simulation.ts";
+import {
+  joinRoom,
+  NetworkError,
+  openRoom,
+  type PeerLink,
+  type Room,
+} from "#/src/net/peer-link.ts";
+import { createRoomCode, parseRoomCode } from "#/src/net/room-code.ts";
+import { createAudio } from "#/src/view/audio.ts";
+import { createInput } from "#/src/view/input.ts";
+import { createRenderer } from "#/src/view/renderer.ts";
+import {
+  createScreens,
+  type RematchStatus,
+  type Result,
+} from "#/src/view/screens.ts";
 
 interface ActiveSession {
   readonly session: Session;
@@ -22,9 +43,9 @@ const ROOM_ATTEMPTS = 3;
 
 const LATENCY_REFRESH_SECONDS = 0.5;
 
-const audio = Audio.create();
+const audio = createAudio();
 
-const screens = Screens.create({
+const screens = createScreens({
   playBot(difficulty) {
     startBotMatch(difficulty);
   },
@@ -32,7 +53,7 @@ const screens = Screens.create({
     void host();
   },
   join(typedCode) {
-    const roomCode = RoomCode.parse(typedCode);
+    const roomCode = parseRoomCode(typedCode);
     if (roomCode === null) {
       screens.toast("Enter the 5-character room code.");
       return;
@@ -48,23 +69,20 @@ const screens = Screens.create({
   toggleSound: () => audio.toggle(),
 });
 
-const renderer = Renderer.create(screens.stage);
-const input = Input.create(screens.stage);
+const renderer = createRenderer(screens.stage);
+const input = createInput(screens.stage);
 
 let active = createDemoSession();
-let state: Simulation.MatchState = active.session.update(
-  0,
-  Simulation.centerX(),
-).state;
+let state: MatchState = active.session.update(0, centerX()).state;
 let connectAttempt = 0;
 let closeRoom: (() => void) | null = null;
 let untilLatencyRefresh = 0;
 
 function createDemoSession(): ActiveSession {
   return {
-    session: Session.createBot("hard"),
+    session: createBotSession("hard"),
     opponentName: "",
-    autopilot: Bot.create("medium", "south"),
+    autopilot: createBot("medium", "south"),
   };
 }
 
@@ -79,9 +97,9 @@ function start(next: ActiveSession): void {
   }
 }
 
-function startBotMatch(difficulty: Bot.Difficulty): void {
+function startBotMatch(difficulty: Difficulty): void {
   start({
-    session: Session.createBot(difficulty),
+    session: createBotSession(difficulty),
     opponentName: `vs Bot · ${difficulty}`,
     autopilot: null,
   });
@@ -111,7 +129,7 @@ function startOnline(session: Session, link: PeerLink): void {
 }
 
 function messageFor(error: unknown): string {
-  if (!(error instanceof PeerLink.NetworkError)) {
+  if (!(error instanceof NetworkError)) {
     return "Something went wrong. Please try again.";
   }
   switch (error.kind) {
@@ -134,14 +152,14 @@ function failConnecting(attempt: number, error: unknown): void {
 
 async function openAnyRoom(attempt = 1): Promise<{
   readonly roomCode: string;
-  readonly room: PeerLink.Room;
+  readonly room: Room;
 }> {
-  const roomCode = RoomCode.create();
+  const roomCode = createRoomCode();
   try {
-    return { roomCode, room: await PeerLink.openRoom(roomCode) };
+    return { roomCode, room: await openRoom(roomCode) };
   } catch (error) {
     if (
-      error instanceof PeerLink.NetworkError &&
+      error instanceof NetworkError &&
       error.kind === "room-taken" &&
       attempt < ROOM_ATTEMPTS
     ) {
@@ -167,7 +185,7 @@ async function host(): Promise<void> {
     );
     const link = await room.guest;
     if (attempt === connectAttempt) {
-      startOnline(Session.createHost(link), link);
+      startOnline(createHostSession(link), link);
     }
   } catch (error) {
     failConnecting(attempt, error);
@@ -178,18 +196,18 @@ async function join(roomCode: string): Promise<void> {
   const attempt = ++connectAttempt;
   screens.showJoining(roomCode);
   try {
-    const link = await PeerLink.joinRoom(roomCode);
+    const link = await joinRoom(roomCode);
     if (attempt !== connectAttempt) {
       link.close();
       return;
     }
-    startOnline(Session.createGuest(link), link);
+    startOnline(createGuestSession(link), link);
   } catch (error) {
     failConnecting(attempt, error);
   }
 }
 
-function targetX(current: Simulation.MatchState, dt: number): number {
+function targetX(current: MatchState, dt: number): number {
   const { session, autopilot } = active;
   if (autopilot !== null) {
     return autopilot.move(current, dt);
@@ -200,16 +218,16 @@ function targetX(current: Simulation.MatchState, dt: number): number {
     return renderer.fieldXAt(pointerX, side);
   }
   const direction = side === "north" ? -input.direction() : input.direction();
-  return current.paddles[side] + direction * Simulation.FIELD.width;
+  return current.paddles[side] + direction * FIELD.width;
 }
 
-function resultOf(frame: Session.Frame): Screens.Result | null {
+function resultOf(frame: Frame): Result | null {
   if (frame.state.phase !== "over") {
     return null;
   }
   const local = active.session.localSide;
-  const opponent = Simulation.opponentOf(local);
-  let rematch: Screens.RematchStatus = "none";
+  const opponent = opponentOf(local);
+  let rematch: RematchStatus = "none";
   if (frame.rematchVotes.includes(local)) {
     rematch = "waiting";
   } else if (frame.rematchVotes.includes(opponent)) {
@@ -255,7 +273,7 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 
-const invitedRoomCode = RoomCode.parse(location.hash);
+const invitedRoomCode = parseRoomCode(location.hash);
 if (invitedRoomCode === null) {
   screens.showMenu();
 } else {
