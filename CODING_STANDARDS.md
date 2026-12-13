@@ -8,7 +8,7 @@ The concrete rules live in the tool configuration files and scripts in this repo
 
 **Conventional tools, uncompromising configuration.** Mainstream tools, every strictness knob at maximum. Warnings are errors, type-safety bypasses forbidden, broken builds don't emit, escape hatches closed.
 
-**Enforced by tooling, not discipline.** Every rule checked by a machine — in the editor, on save, on commit, in the build. Unenforced conventions are hopes.
+**Enforced by tooling, not discipline.** Every rule without exceptions checked by a machine — in the editor, on save, on commit, in the build. Unenforced rules are hopes; only directions that need judgment live in this document.
 
 **Shift-left.** Catch every error as early as possible: in the editor, on commit, before the agent stops, then in CI. Prefer checks at build time over failures at runtime: let types, lint rules and tests reject a mistake before it runs.
 
