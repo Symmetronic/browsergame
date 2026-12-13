@@ -68,13 +68,9 @@ export function join(state: State, slot: number): State {
   return { ...state, joining: [...state.joining, slot] };
 }
 
-export function champion(state: State): number | null {
+function champion(state: State): number | null {
   const index = state.scores.findIndex((score) => score >= WINS_NEEDED);
   return index === -1 ? null : index;
-}
-
-export function accepts(state: State): boolean {
-  return state.phase === Phase.Playing || state.phase === Phase.Ending;
 }
 
 export function step(

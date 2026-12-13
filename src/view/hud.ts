@@ -211,7 +211,7 @@ class Overlay implements Hud {
       case "bomb-placed":
       case "exploded":
       case "crate-broken":
-      case "picked-up":
+      case "collected":
       case "power-up-appeared":
       case "eliminated":
       case "closed": {

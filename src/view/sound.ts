@@ -50,7 +50,7 @@ const VIBRATE_BOMB_MS = 12;
 
 const VIBRATE_BLAST_MS = 35;
 
-const VIBRATE_PICKUP_MS = 15;
+const VIBRATE_COLLECT_MS = 15;
 
 const HZ = {
   c4: 262,
@@ -206,7 +206,7 @@ class Synth implements Sound {
         });
         return;
       }
-      case "picked-up": {
+      case "collected": {
         const volume = moment.slot === me ? 1 : QUIET;
         ARPEGGIO.forEach((frequency, index) => {
           this.tone({
@@ -218,7 +218,7 @@ class Synth implements Sound {
           });
         });
         if (moment.slot === me) {
-          vibrate(VIBRATE_PICKUP_MS);
+          vibrate(VIBRATE_COLLECT_MS);
         }
         return;
       }

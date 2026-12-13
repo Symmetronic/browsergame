@@ -5,7 +5,7 @@ import type * as Session from "#/src/session/session.ts";
 import * as Effects from "#/src/view/effects.ts";
 import * as Moments from "#/src/view/moments.ts";
 import * as Palette from "#/src/view/palette.ts";
-import { FULL_TURN, Pen } from "#/src/view/pen.ts";
+import { Pen } from "#/src/view/pen.ts";
 
 export interface Insets {
   readonly top: number;
@@ -311,7 +311,7 @@ class CanvasRenderer implements Renderer {
       Palette.PAPER,
     );
     for (let arc = 0; arc < PORTAL_ARCS; arc++) {
-      const start = spin + (arc * FULL_TURN) / PORTAL_ARCS;
+      const start = spin + (arc * Pen.FULL_TURN) / PORTAL_ARCS;
       this.pen.save();
       this.pen.translate(x, y);
       this.pen.scale(1, PORTAL_TILT);

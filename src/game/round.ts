@@ -246,7 +246,7 @@ class World {
       if (input.bomb) {
         this.placeBomb(player);
       }
-      return this.collect(move(this.snapshot(), player, input.direction));
+      return this.collect(move(this.toState(), player, input.direction));
     });
   }
 
@@ -307,12 +307,8 @@ class World {
     );
   }
 
-  private snapshot(): State {
-    return this.toState();
-  }
-
   private burning(): Set<number> {
-    return burningCells(this.snapshot());
+    return burningCells(this.toState());
   }
 
   private placeBomb(player: Player): void {

@@ -19,7 +19,7 @@ export type Moment =
     }
   | { readonly type: "crate-broken"; readonly cell: number }
   | {
-      readonly type: "picked-up";
+      readonly type: "collected";
       readonly cell: number;
       readonly slot: number;
       readonly tile: Arena.Tile;
@@ -140,7 +140,7 @@ function tileMoments(before: Round.State, after: Round.State): Moment[] {
     if (Arena.isPowerUp(was) && tile === Arena.Tile.Floor) {
       const finder = nearest(after, cell);
       if (finder !== null) {
-        moments.push({ type: "picked-up", cell, slot: finder, tile: was });
+        moments.push({ type: "collected", cell, slot: finder, tile: was });
       }
     }
   });

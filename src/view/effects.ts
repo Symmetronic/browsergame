@@ -2,7 +2,7 @@ import * as Arena from "#/src/game/arena.ts";
 import type * as Round from "#/src/game/round.ts";
 import type * as Moments from "#/src/view/moments.ts";
 import * as Palette from "#/src/view/palette.ts";
-import { FULL_TURN, type Pen } from "#/src/view/pen.ts";
+import { Pen } from "#/src/view/pen.ts";
 
 enum Shape {
   Dot = "dot",
@@ -215,7 +215,7 @@ class Engine implements Effects {
         this.debris(x, y);
         return;
       }
-      case "picked-up": {
+      case "collected": {
         const { x, y } = centerOf(round.layout, moment.cell);
         const color = LABEL_COLORS[moment.tile] ?? Palette.INK;
         this.ring(x, y, color, RING_LARGE);
@@ -310,7 +310,7 @@ class Engine implements Effects {
     for (const cell of moment.cells) {
       const { x, y } = centerOf(round.layout, cell);
       for (let spark = 0; spark < SPARKS_PER_CELL; spark++) {
-        const angle = Math.random() * FULL_TURN;
+        const angle = Math.random() * Pen.FULL_TURN;
         const speed = SPARK_SPEED * (HALF + Math.random());
         this.spawn({
           shape: Shape.Spark,
@@ -334,7 +334,7 @@ class Engine implements Effects {
     color: string,
   ): void {
     for (let drop = 0; drop < SPLATTER; drop++) {
-      const angle = (drop / SPLATTER) * FULL_TURN + Math.random();
+      const angle = (drop / SPLATTER) * Pen.FULL_TURN + Math.random();
       const speed = SPLAT_SPEED * (HALF + Math.random());
       this.spawn({
         shape: Shape.Dot,
@@ -412,7 +412,7 @@ class Engine implements Effects {
 
   private sparkles(x: number, y: number, color: string): void {
     for (let sparkle = 0; sparkle < SPARKLES; sparkle++) {
-      const angle = (sparkle / SPARKLES) * FULL_TURN;
+      const angle = (sparkle / SPARKLES) * Pen.FULL_TURN;
       this.spawn({
         shape: Shape.Spark,
         x,

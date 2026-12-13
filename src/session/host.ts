@@ -34,6 +34,7 @@ class Guest {
   private lastQueued = NEVER;
   private knownRound = NEVER;
   private lastEmote = -Infinity;
+  private lastDirection: Arena.Direction | null = null;
 
   public constructor(public readonly connection: Connection.ToGuest) {}
 
@@ -88,8 +89,6 @@ class Guest {
     this.lastDirection = input.direction;
     return input;
   }
-
-  private lastDirection: Arena.Direction | null = null;
 }
 
 export function create(options: Options): Session.Session {

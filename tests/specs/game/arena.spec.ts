@@ -26,10 +26,6 @@ describe("arena", () => {
     const large = Arena.create(Arena.Id.Classic, MANY, SEED);
 
     assert.ok(small.cols < large.cols && small.rows < large.rows);
-    assert.deepEqual(Arena.sizeFor(FEW), {
-      cols: small.cols,
-      rows: small.rows,
-    });
   });
 
   it("encloses the arena with walls", () => {
@@ -111,6 +107,5 @@ describe("arena", () => {
       Arena.neighbor(layout, corner, Arena.Direction.Right),
       Arena.cellOf(layout, 1, 0),
     );
-    assert.equal(Arena.opposite(Arena.Direction.Left), Arena.Direction.Right);
   });
 });

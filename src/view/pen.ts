@@ -1,6 +1,6 @@
-export const FULL_TURN = Math.PI + Math.PI;
-
 export class Pen {
+  public static readonly FULL_TURN = Math.PI + Math.PI;
+
   public constructor(public readonly context: CanvasRenderingContext2D) {}
 
   public save(): void {
@@ -65,7 +65,7 @@ export class Pen {
   public circle(x: number, y: number, radius: number, color: string): void {
     this.context.fillStyle = color;
     this.context.beginPath();
-    this.context.arc(x, y, Math.max(0, radius), 0, FULL_TURN);
+    this.context.arc(x, y, Math.max(0, radius), 0, Pen.FULL_TURN);
     this.context.fill();
   }
 
@@ -86,7 +86,7 @@ export class Pen {
       Math.max(0, radiusY),
       rotation,
       0,
-      FULL_TURN,
+      Pen.FULL_TURN,
     );
     this.context.fill();
   }
@@ -98,7 +98,7 @@ export class Pen {
     color: string,
     width: number,
     from = 0,
-    to = FULL_TURN,
+    to = Pen.FULL_TURN,
   ): void {
     this.context.strokeStyle = color;
     this.context.lineWidth = width;

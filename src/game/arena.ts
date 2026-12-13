@@ -107,23 +107,6 @@ export function isHorizontal(direction: Direction): boolean {
   return direction === Direction.Left || direction === Direction.Right;
 }
 
-export function opposite(direction: Direction): Direction {
-  switch (direction) {
-    case Direction.Up: {
-      return Direction.Down;
-    }
-    case Direction.Right: {
-      return Direction.Left;
-    }
-    case Direction.Down: {
-      return Direction.Up;
-    }
-    case Direction.Left: {
-      return Direction.Right;
-    }
-  }
-}
-
 export function cellOf(
   layout: Pick<Layout, "cols">,
   x: number,
@@ -162,7 +145,7 @@ export function isPowerUp(tile: Tile): boolean {
   return POWER_UPS.includes(tile);
 }
 
-export function sizeFor(players: number): { cols: number; rows: number } {
+function sizeFor(players: number): { cols: number; rows: number } {
   return players > SMALL_ARENA_MAX_PLAYERS ? LARGE : SMALL;
 }
 

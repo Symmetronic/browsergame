@@ -57,7 +57,6 @@ describe("match", () => {
     );
 
     assert.equal(state.phase, Match.Phase.Countdown);
-    assert.ok(!Match.accepts(state));
     assert.deepEqual(pushed.round, state.round);
     assert.equal(playing().phase, Match.Phase.Playing);
   });
@@ -100,7 +99,7 @@ describe("match", () => {
     const over = finishRound(state, [LOSER]);
 
     assert.equal(over.phase, Match.Phase.MatchOver);
-    assert.equal(Match.champion(over), WINNER);
+    assert.equal(over.scores[WINNER], Match.WINS_NEEDED);
     assert.deepEqual(advance(over, 1), over);
   });
 
