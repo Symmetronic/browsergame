@@ -16,7 +16,7 @@ The concrete rules live in the tool configuration files and scripts in this repo
 
 ## Code design
 
-- **Deep modules.** Split code into modules, one per domain. Each hides a lot of logic behind a small, easy-to-understand interface that covers every caller's needs. Everything behind it is private.
+- **Deep modules.** Split code into modules, one per domain. Each hides a lot of logic behind a small, easy-to-understand interface that covers every caller's needs. Everything behind it is private. Where the ecosystem allows, expose that interface under one name matching the module, e.g. `Cart.total`, `Cart.Item`; follow a framework's conventions where it expects others.
 - **Adapters for tool libraries.** Wrap a production dependency that provides a self-contained, replaceable capability — date formatting, an HTTP client, a vendor SDK — in a module of its own. Its interface uses only the project's own types and offers only what the app uses today; extend it when the app needs more. A breaking change in the library then touches only the adapter. Frameworks that shape the code's structure or syntax, such as React, stay unwrapped. Tests for the adapter's interface that run against the real library let CI catch breaking changes before Dependabot merges them.
 - **Test the interface.** Tests use only a module's public interface, treat the implementation as a black box and assert observable effects — return values, outputs, state changes visible to callers — never how they come about.
 - **Ubiquitous language.** One concept, one term, used everywhere: code, tests, docs. No synonyms.
