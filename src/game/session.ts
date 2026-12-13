@@ -1,35 +1,22 @@
-import { createBot, type Difficulty } from "#/src/game/bot.ts";
-import {
-  approach,
-  createMatch,
-  opponentOf,
-  step,
-  withPaddle,
-  type Ball,
-  type MatchEvent,
-  type MatchState,
-  type Side,
-} from "#/src/game/simulation.ts";
+import { Bot } from "#/src/game/bot.ts";
+import { Simulation } from "#/src/game/simulation.ts";
 import type { PeerLink } from "#/src/net/peer-link.ts";
-import {
-  parseGuestMessage,
-  parseHostMessage,
-  type GuestMessage,
-  type HostMessage,
-} from "#/src/net/protocol.ts";
-
-export interface Frame {
-  readonly state: MatchState;
-  readonly events: readonly MatchEvent[];
-  readonly rematchVotes: readonly Side[];
-}
+import { Protocol } from "#/src/net/protocol.ts";
 
 export interface Session {
-  readonly localSide: Side;
-  readonly update: (dt: number, targetX: number) => Frame;
+  readonly localSide: Simulation.Side;
+  readonly update: (dt: number, targetX: number) => Session.Frame;
   readonly requestRematch: () => void;
   readonly latency: () => number | null;
   readonly close: () => void;
+}
+
+export declare namespace Session {
+  interface Frame {
+    readonly state: Simulation.MatchState;
+    readonly events: readonly Simulation.MatchEvent[];
+    readonly rematchVotes: readonly Simulation.Side[];
+  }
 }
 
 const PLAYER_PADDLE_SPEED = 32;
@@ -47,23 +34,23 @@ function smoothingFactor(dt: number): number {
 }
 
 function moveLocalPaddle(
-  state: MatchState,
-  side: Side,
+  state: Simulation.MatchState,
+  side: Simulation.Side,
   targetX: number,
   dt: number,
-): MatchState {
-  return withPaddle(
+): Simulation.MatchState {
+  return Simulation.withPaddle(
     state,
     side,
-    approach(state.paddles[side], targetX, PLAYER_PADDLE_SPEED, dt),
+    Simulation.approach(state.paddles[side], targetX, PLAYER_PADDLE_SPEED, dt),
   );
 }
 
 function createRematchVotes(onAgreed: () => void): {
-  readonly cast: (side: Side) => void;
-  readonly current: () => readonly Side[];
+  readonly cast: (side: Simulation.Side) => void;
+  readonly current: () => readonly Simulation.Side[];
 } {
-  const votes = new Set<Side>();
+  const votes = new Set<Simulation.Side>();
   return {
     cast(side) {
       votes.add(side);
@@ -76,47 +63,47 @@ function createRematchVotes(onAgreed: () => void): {
   };
 }
 
-export function createBotSession(difficulty: Difficulty): Session {
-  const localSide: Side = "south";
-  const botSide = opponentOf(localSide);
-  let bot = createBot(difficulty, botSide);
-  let state = createMatch();
+function createBot(difficulty: Bot.Difficulty): Session {
+  const localSide: Simulation.Side = "south";
+  const botSide = Simulation.opponentOf(localSide);
+  let bot = Bot.create(difficulty, botSide);
+  let state = Simulation.createMatch();
 
   return {
     localSide,
     update(dt, targetX) {
       state = moveLocalPaddle(state, localSide, targetX, dt);
-      state = withPaddle(state, botSide, bot.move(state, dt));
-      const result = step(state, dt);
+      state = Simulation.withPaddle(state, botSide, bot.move(state, dt));
+      const result = Simulation.step(state, dt);
       state = result.state;
       return { state, events: result.events, rematchVotes: [] };
     },
     requestRematch() {
-      bot = createBot(difficulty, botSide);
-      state = createMatch();
+      bot = Bot.create(difficulty, botSide);
+      state = Simulation.createMatch();
     },
     latency: () => null,
     close: () => undefined,
   };
 }
 
-export function createHostSession(link: PeerLink): Session {
-  const localSide: Side = "south";
-  const guestSide = opponentOf(localSide);
-  let state = createMatch();
+function createHost(link: PeerLink): Session {
+  const localSide: Simulation.Side = "south";
+  const guestSide = Simulation.opponentOf(localSide);
+  let state = Simulation.createMatch();
   let guestX = state.paddles[guestSide];
-  let unsentEvents: MatchEvent[] = [];
+  let unsentEvents: Simulation.MatchEvent[] = [];
   let untilSend = 0;
   let latency: number | null = null;
   const rematch = createRematchVotes(() => {
-    state = createMatch();
+    state = Simulation.createMatch();
   });
 
-  function send(message: HostMessage): void {
+  function send(message: Protocol.HostMessage): void {
     link.send(message);
   }
 
-  function handle(message: GuestMessage): void {
+  function handle(message: Protocol.GuestMessage): void {
     switch (message.type) {
       case "paddle": {
         guestX = message.x;
@@ -137,7 +124,7 @@ export function createHostSession(link: PeerLink): Session {
   }
 
   link.onMessage((data) => {
-    const message = parseGuestMessage(data);
+    const message = Protocol.parseGuestMessage(data);
     if (message !== null) {
       handle(message);
     }
@@ -147,8 +134,8 @@ export function createHostSession(link: PeerLink): Session {
     localSide,
     update(dt, targetX) {
       state = moveLocalPaddle(state, localSide, targetX, dt);
-      state = withPaddle(state, guestSide, guestX);
-      const result = step(state, dt);
+      state = Simulation.withPaddle(state, guestSide, guestX);
+      const result = Simulation.step(state, dt);
       state = result.state;
       unsentEvents.push(...result.events);
       untilSend -= dt;
@@ -176,11 +163,14 @@ export function createHostSession(link: PeerLink): Session {
   };
 }
 
-function predictBall(snapshot: MatchState, age: number): Ball {
+function predictBall(
+  snapshot: Simulation.MatchState,
+  age: number,
+): Simulation.Ball {
   if (snapshot.phase !== "playing") {
     return snapshot.ball;
   }
-  const predicted = step(snapshot, age).state;
+  const predicted = Simulation.step(snapshot, age).state;
   return predicted.phase === "playing" ? predicted.ball : snapshot.ball;
 }
 
@@ -191,21 +181,21 @@ interface Offset {
 
 const NO_OFFSET: Offset = { x: 0, y: 0 };
 
-function offsetBetween(from: Ball, to: Ball): Offset {
+function offsetBetween(from: Simulation.Ball, to: Simulation.Ball): Offset {
   return { x: from.x - to.x, y: from.y - to.y };
 }
 
-function shifted(ball: Ball, offset: Offset): Ball {
+function shifted(ball: Simulation.Ball, offset: Offset): Simulation.Ball {
   return { ...ball, x: ball.x + offset.x, y: ball.y + offset.y };
 }
 
-export function createGuestSession(link: PeerLink): Session {
-  const localSide: Side = "north";
-  const hostSide = opponentOf(localSide);
-  let snapshot = createMatch();
+function createGuest(link: PeerLink): Session {
+  const localSide: Simulation.Side = "north";
+  const hostSide = Simulation.opponentOf(localSide);
+  let snapshot = Simulation.createMatch();
   let snapshotAge = 0;
-  let pendingEvents: MatchEvent[] = [];
-  let rematchVotes: readonly Side[] = [];
+  let pendingEvents: Simulation.MatchEvent[] = [];
+  let rematchVotes: readonly Simulation.Side[] = [];
   let shown = snapshot;
   let ballOffset = NO_OFFSET;
   let localX = snapshot.paddles[localSide];
@@ -213,11 +203,11 @@ export function createGuestSession(link: PeerLink): Session {
   let untilPing = 0;
   let latency: number | null = null;
 
-  function send(message: GuestMessage): void {
+  function send(message: Protocol.GuestMessage): void {
     link.send(message);
   }
 
-  function handle(message: HostMessage): void {
+  function handle(message: Protocol.HostMessage): void {
     switch (message.type) {
       case "snapshot": {
         const isSameRally =
@@ -239,7 +229,7 @@ export function createGuestSession(link: PeerLink): Session {
   }
 
   link.onMessage((data) => {
-    const message = parseHostMessage(data);
+    const message = Protocol.parseHostMessage(data);
     if (message !== null) {
       handle(message);
     }
@@ -249,7 +239,7 @@ export function createGuestSession(link: PeerLink): Session {
     localSide,
     update(dt, targetX) {
       snapshotAge += dt;
-      localX = approach(localX, targetX, PLAYER_PADDLE_SPEED, dt);
+      localX = Simulation.approach(localX, targetX, PLAYER_PADDLE_SPEED, dt);
       const factor = smoothingFactor(dt);
       const hostX =
         shown.paddles[hostSide] +
@@ -258,8 +248,8 @@ export function createGuestSession(link: PeerLink): Session {
         x: ballOffset.x * (1 - factor),
         y: ballOffset.y * (1 - factor),
       };
-      const current = withPaddle(snapshot, localSide, localX);
-      shown = withPaddle(
+      const current = Simulation.withPaddle(snapshot, localSide, localX);
+      shown = Simulation.withPaddle(
         {
           ...current,
           ball: shifted(predictBall(current, snapshotAge), ballOffset),
@@ -296,3 +286,5 @@ export function createGuestSession(link: PeerLink): Session {
     },
   };
 }
+
+export const Session = { createBot, createHost, createGuest } as const;

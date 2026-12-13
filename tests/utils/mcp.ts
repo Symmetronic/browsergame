@@ -1,4 +1,4 @@
-import { assertIsObject } from "#/tests/utils/assert.ts";
+import { Assert } from "#/tests/utils/assert.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
@@ -22,9 +22,7 @@ interface PendingRequest {
   readonly reject: (error: Error) => void;
 }
 
-export async function connectMcpServer(
-  config: McpServerConfig,
-): Promise<McpClient> {
+async function connectServer(config: McpServerConfig): Promise<McpClient> {
   const server = spawn(config.command, config.args, {
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -56,7 +54,7 @@ export async function connectMcpServer(
 
   createInterface({ input: server.stdout }).on("line", (line) => {
     const message: unknown = JSON.parse(line);
-    assertIsObject(message, "MCP server must send JSON-RPC objects");
+    Assert.isObject(message, "MCP server must send JSON-RPC objects");
     if (typeof message["id"] === "number") {
       pendingRequests.get(message["id"])?.resolve(message);
       pendingRequests.delete(message["id"]);
@@ -80,7 +78,7 @@ export async function connectMcpServer(
     );
     send({ id, method, params });
     const message = await response;
-    assertIsObject(
+    Assert.isObject(
       message["result"],
       `MCP request ${method} must succeed, got ${JSON.stringify(message)}`,
     );
@@ -110,3 +108,5 @@ export async function connectMcpServer(
 function ignoreBrokenPipeSinceExitHandlerReportsIt(): void {
   return undefined;
 }
+
+export const Mcp = { connectServer } as const;

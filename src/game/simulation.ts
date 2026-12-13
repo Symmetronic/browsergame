@@ -1,46 +1,60 @@
-export type Side = "south" | "north";
+export declare namespace Simulation {
+  type Side = "south" | "north";
 
-export interface Ball {
-  readonly x: number;
-  readonly y: number;
-  readonly vx: number;
-  readonly vy: number;
+  interface Ball {
+    readonly x: number;
+    readonly y: number;
+    readonly vx: number;
+    readonly vy: number;
+  }
+
+  type Phase = "serving" | "playing" | "over";
+
+  interface MatchState {
+    readonly ball: Ball;
+    readonly paddles: Readonly<Record<Side, number>>;
+    readonly score: Readonly<Record<Side, number>>;
+    readonly phase: Phase;
+    readonly countdown: number;
+    readonly winner: Side | null;
+    readonly receiver: Side;
+  }
+
+  type MatchEvent =
+    | { readonly type: "paddleHit"; readonly side: Side; readonly x: number }
+    | { readonly type: "wallHit"; readonly x: number; readonly y: number }
+    | { readonly type: "score"; readonly side: Side }
+    | { readonly type: "matchOver"; readonly winner: Side };
+
+  interface StepResult {
+    readonly state: MatchState;
+    readonly events: readonly MatchEvent[];
+  }
+
+  type Random = () => number;
 }
 
-export type Phase = "serving" | "playing" | "over";
+type Side = Simulation.Side;
 
-export interface MatchState {
-  readonly ball: Ball;
-  readonly paddles: Readonly<Record<Side, number>>;
-  readonly score: Readonly<Record<Side, number>>;
-  readonly phase: Phase;
-  readonly countdown: number;
-  readonly winner: Side | null;
-  readonly receiver: Side;
-}
+type Ball = Simulation.Ball;
 
-export type MatchEvent =
-  | { readonly type: "paddleHit"; readonly side: Side; readonly x: number }
-  | { readonly type: "wallHit"; readonly x: number; readonly y: number }
-  | { readonly type: "score"; readonly side: Side }
-  | { readonly type: "matchOver"; readonly winner: Side };
+type MatchState = Simulation.MatchState;
 
-export interface StepResult {
-  readonly state: MatchState;
-  readonly events: readonly MatchEvent[];
-}
+type MatchEvent = Simulation.MatchEvent;
 
-export type Random = () => number;
+type StepResult = Simulation.StepResult;
 
-export const FIELD = { width: 9, height: 16 } as const;
+type Random = Simulation.Random;
 
-export const PADDLE = { width: 2, height: 0.35, inset: 1.2 } as const;
+const FIELD = { width: 9, height: 16 } as const;
 
-export const BALL_RADIUS = 0.22;
+const PADDLE = { width: 2, height: 0.35, inset: 1.2 } as const;
 
-export const WINNING_SCORE = 7;
+const BALL_RADIUS = 0.22;
 
-export const SERVE_DELAY = { firstServe: 3, afterPoint: 1.5 } as const;
+const WINNING_SCORE = 7;
+
+const SERVE_DELAY = { firstServe: 3, afterPoint: 1.5 } as const;
 
 const BALL_SPEED = { serve: 8, max: 20, gainPerHit: 1.06 } as const;
 
@@ -67,11 +81,11 @@ const OPPONENT: Readonly<Record<Side, Side>> = {
   north: "south",
 };
 
-export function opponentOf(side: Side): Side {
+function opponentOf(side: Side): Side {
   return OPPONENT[side];
 }
 
-export function paddleY(side: Side): number {
+function paddleY(side: Side): number {
   return side === "south" ? FIELD.height - PADDLE.inset : PADDLE.inset;
 }
 
@@ -80,7 +94,7 @@ function clampPaddleX(x: number): number {
   return Math.min(FIELD.width - half, Math.max(half, x));
 }
 
-export function approach(
+function approach(
   current: number,
   target: number,
   maxSpeed: number,
@@ -98,7 +112,7 @@ function centeredBall(): Ball {
   return { x: centerX(), y: FIELD.height * HALF, vx: 0, vy: 0 };
 }
 
-export function createMatch(): MatchState {
+function createMatch(): MatchState {
   const center = centerX();
   return {
     ball: centeredBall(),
@@ -111,11 +125,7 @@ export function createMatch(): MatchState {
   };
 }
 
-export function withPaddle(
-  state: MatchState,
-  side: Side,
-  x: number,
-): MatchState {
+function withPaddle(state: MatchState, side: Side, x: number): MatchState {
   return { ...state, paddles: { ...state.paddles, [side]: clampPaddleX(x) } };
 }
 
@@ -285,7 +295,7 @@ function substep(
   }
 }
 
-export function step(
+function step(
   state: MatchState,
   dt: number,
   random: Random = Math.random,
@@ -301,7 +311,7 @@ export function step(
   return { state: next, events };
 }
 
-export function predictLandingX(ball: Ball, side: Side): number | null {
+function predictLandingX(ball: Ball, side: Side): number | null {
   if (!isApproaching(ball, side)) {
     return null;
   }
@@ -314,6 +324,22 @@ export function predictLandingX(ball: Ball, side: Side): number | null {
   return folded + BALL_RADIUS;
 }
 
-export function centerX(): number {
+function centerX(): number {
   return FIELD.width * HALF;
 }
+
+export const Simulation = {
+  FIELD,
+  PADDLE,
+  BALL_RADIUS,
+  WINNING_SCORE,
+  SERVE_DELAY,
+  opponentOf,
+  paddleY,
+  approach,
+  createMatch,
+  withPaddle,
+  step,
+  predictLandingX,
+  centerX,
+} as const;

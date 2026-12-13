@@ -1,17 +1,6 @@
-import {
-  createBotSession,
-  createGuestSession,
-  createHostSession,
-  type Frame,
-  type Session,
-} from "#/src/game/session.ts";
-import {
-  centerX,
-  FIELD,
-  PADDLE,
-  type MatchEvent,
-} from "#/src/game/simulation.ts";
-import { createPeerLinkPair } from "#/tests/utils/peer-link-pair.ts";
+import { Session } from "#/src/game/session.ts";
+import { Simulation } from "#/src/game/simulation.ts";
+import { PeerLinkPair } from "#/tests/utils/peer-link-pair.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -23,9 +12,9 @@ const MAX_SECONDS = 120;
 
 const MAX_FRAMES = MAX_SECONDS * FRAMES_PER_SECOND;
 
-const LEFT_EDGE = PADDLE.width;
+const LEFT_EDGE = Simulation.PADDLE.width;
 
-const RIGHT_EDGE = FIELD.width - PADDLE.width;
+const RIGHT_EDGE = Simulation.FIELD.width - Simulation.PADDLE.width;
 
 const TOLERANCE = 0.01;
 
@@ -36,10 +25,10 @@ interface Online {
 }
 
 function connect(): Online {
-  const pair = createPeerLinkPair();
+  const pair = PeerLinkPair.create();
   return {
-    host: createHostSession(pair.host),
-    guest: createGuestSession(pair.guest),
+    host: Session.createHost(pair.host),
+    guest: Session.createGuest(pair.guest),
     injectIntoGuest: pair.injectIntoGuest,
   };
 }
@@ -47,10 +36,13 @@ function connect(): Online {
 function playUntil(
   { host, guest }: Online,
   targets: { readonly host: number; readonly guest: number },
-  done: (hostFrame: Frame, guestFrame: Frame) => boolean,
-): { readonly hostEvents: MatchEvent[]; readonly guestEvents: MatchEvent[] } {
-  const hostEvents: MatchEvent[] = [];
-  const guestEvents: MatchEvent[] = [];
+  done: (hostFrame: Session.Frame, guestFrame: Session.Frame) => boolean,
+): {
+  readonly hostEvents: Simulation.MatchEvent[];
+  readonly guestEvents: Simulation.MatchEvent[];
+} {
+  const hostEvents: Simulation.MatchEvent[] = [];
+  const guestEvents: Simulation.MatchEvent[] = [];
   for (let frame = 0; frame < MAX_FRAMES; frame++) {
     const hostFrame = host.update(FRAME, targets.host);
     const guestFrame = guest.update(FRAME, targets.guest);
@@ -63,13 +55,15 @@ function playUntil(
   assert.fail("the expected situation did not occur");
 }
 
-function scoreEvents(events: readonly MatchEvent[]): readonly MatchEvent[] {
+function scoreEvents(
+  events: readonly Simulation.MatchEvent[],
+): readonly Simulation.MatchEvent[] {
   return events.filter((event) => event.type === "score");
 }
 
 describe("session", () => {
   it("restarts a finished bot match on rematch", () => {
-    const session = createBotSession("hard");
+    const session = Session.createBot("hard");
     let frame = session.update(FRAME, LEFT_EDGE);
     for (
       let index = 0;
@@ -113,7 +107,7 @@ describe("session", () => {
 
     const { hostEvents, guestEvents } = playUntil(
       online,
-      { host: LEFT_EDGE, guest: centerX() },
+      { host: LEFT_EDGE, guest: Simulation.centerX() },
       (_, guestFrame) => guestFrame.state.phase === "over",
     );
 
@@ -126,7 +120,7 @@ describe("session", () => {
 
   it("starts a rematch only when both players ask for it", () => {
     const online = connect();
-    const targets = { host: LEFT_EDGE, guest: centerX() };
+    const targets = { host: LEFT_EDGE, guest: Simulation.centerX() };
     playUntil(
       online,
       targets,
@@ -162,6 +156,9 @@ describe("session", () => {
     online.injectIntoGuest({ type: "snapshot", state: "cheating" });
     online.injectIntoGuest(null);
 
-    assert.equal(online.guest.update(FRAME, centerX()).state.phase, "serving");
+    assert.equal(
+      online.guest.update(FRAME, Simulation.centerX()).state.phase,
+      "serving",
+    );
   });
 });

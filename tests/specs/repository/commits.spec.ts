@@ -1,5 +1,5 @@
-import { createFixtureProject } from "#/tests/utils/fixture-project.ts";
-import { PROJECT_DIRECTORY } from "#/tests/utils/project-directory.ts";
+import { FixtureProject } from "#/tests/utils/fixture-project.ts";
+import { ProjectDirectory } from "#/tests/utils/project-directory.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ export const pair = { a, b };
 `;
 
 function runCommitMessageHook(message: string): number | null {
-  using project = createFixtureProject({
+  using project = FixtureProject.create({
     filesToWrite: { COMMIT_EDITMSG: message },
   });
 
@@ -29,7 +29,7 @@ function runCommitMessageHook(message: string): number | null {
       "--",
       join(project.directory, "COMMIT_EDITMSG"),
     ],
-    { cwd: PROJECT_DIRECTORY, encoding: "utf8" },
+    { cwd: ProjectDirectory.PATH, encoding: "utf8" },
   ).status;
 }
 
@@ -47,7 +47,7 @@ describe("commits", () => {
   });
 
   it("lint-staged formats staged files and organizes their imports", () => {
-    using project = createFixtureProject({
+    using project = FixtureProject.create({
       filesCopiedFromRepository: [
         ".lintstagedrc.json",
         "package.json",

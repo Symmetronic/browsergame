@@ -1,5 +1,5 @@
-import { createMatch, step } from "#/src/game/simulation.ts";
-import { parseGuestMessage, parseHostMessage } from "#/src/net/protocol.ts";
+import { Simulation } from "#/src/game/simulation.ts";
+import { Protocol } from "#/src/net/protocol.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -15,7 +15,11 @@ function viaJson(message: unknown): unknown {
 
 describe("protocol", () => {
   it("restores a host snapshot sent as JSON", () => {
-    const { state, events } = step(createMatch(), SECONDS, () => 0);
+    const { state, events } = Simulation.step(
+      Simulation.createMatch(),
+      SECONDS,
+      () => 0,
+    );
     const snapshot = {
       type: "snapshot",
       state,
@@ -23,7 +27,7 @@ describe("protocol", () => {
       rematchVotes: ["north"],
     } as const;
 
-    assert.deepEqual(parseHostMessage(viaJson(snapshot)), snapshot);
+    assert.deepEqual(Protocol.parseHostMessage(viaJson(snapshot)), snapshot);
   });
 
   it("restores guest messages sent as JSON", () => {
@@ -32,12 +36,16 @@ describe("protocol", () => {
       { type: "rematch" },
       { type: "ping", sentAt: SENT_AT, latency: 0 },
     ] as const) {
-      assert.deepEqual(parseGuestMessage(viaJson(message)), message);
+      assert.deepEqual(Protocol.parseGuestMessage(viaJson(message)), message);
     }
   });
 
   it("rejects malformed or unknown messages", () => {
-    const { state } = step(createMatch(), SECONDS, () => 0);
+    const { state } = Simulation.step(
+      Simulation.createMatch(),
+      SECONDS,
+      () => 0,
+    );
 
     for (const data of [
       null,
@@ -46,7 +54,7 @@ describe("protocol", () => {
       { type: "paddle", x: Number.NaN },
       { type: "teleport" },
     ]) {
-      assert.equal(parseGuestMessage(data), null);
+      assert.equal(Protocol.parseGuestMessage(data), null);
     }
     for (const data of [
       { type: "pong" },
@@ -64,7 +72,7 @@ describe("protocol", () => {
         rematchVotes: [],
       },
     ]) {
-      assert.equal(parseHostMessage(data), null);
+      assert.equal(Protocol.parseHostMessage(data), null);
     }
   });
 });

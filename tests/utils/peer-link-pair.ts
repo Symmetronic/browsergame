@@ -31,11 +31,13 @@ function createEndpoint(deliver: (message: unknown) => void): Endpoint {
   };
 }
 
-export function createPeerLinkPair(): {
+export interface PeerLinkPair {
   readonly host: PeerLink;
   readonly guest: PeerLink;
   readonly injectIntoGuest: (message: unknown) => void;
-} {
+}
+
+function create(): PeerLinkPair {
   const host: Endpoint = createEndpoint((message) => {
     guest.receive(message);
   });
@@ -44,3 +46,5 @@ export function createPeerLinkPair(): {
   });
   return { host: host.link, guest: guest.link, injectIntoGuest: guest.receive };
 }
+
+export const PeerLinkPair = { create } as const;

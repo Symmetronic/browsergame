@@ -1,13 +1,13 @@
 import packageJson from "#/package.json" with { type: "json" };
-import { createFixtureProject } from "#/tests/utils/fixture-project.ts";
-import { PROJECT_DIRECTORY } from "#/tests/utils/project-directory.ts";
+import { FixtureProject } from "#/tests/utils/fixture-project.ts";
+import { ProjectDirectory } from "#/tests/utils/project-directory.ts";
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-const license = readFileSync(join(PROJECT_DIRECTORY, "LICENSE"), {
+const license = readFileSync(join(ProjectDirectory.PATH, "LICENSE"), {
   encoding: "utf8",
 });
 
@@ -20,7 +20,7 @@ const DEPENDENCY = { name: "dependency", version: "1.0.0" } as const;
 function runLicenseCheckWithDependency(
   dependencyLicense: string | undefined,
 ): SpawnSyncReturns<string> {
-  using project = createFixtureProject({
+  using project = FixtureProject.create({
     filesToWrite: {
       "package.json": JSON.stringify({
         name: "fixture",
