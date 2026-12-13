@@ -67,11 +67,23 @@ const VIOLATIONS: readonly Violation[] = [
     rule: "no-restricted-syntax",
     source: `export enum Level { Low = 1 }`,
   },
+  {
+    description: "named imports of a module's interface",
+    rule: "module-interfaces/namespace-imports",
+    source: `import { value } from "#/src/value.ts";
+      export const copy = value;`,
+  },
+  {
+    description: "a module's interface imported under another name",
+    rule: "module-interfaces/namespace-imports",
+    source: `import * as Values from "#/src/value.ts";
+      export const copy = Values.value;`,
+  },
 ];
 
-const CLEAN_SOURCE = `import { value } from "#/src/value.ts";
+const CLEAN_SOURCE = `import * as Value from "#/src/value.ts";
 
-export const copy = value;
+export const copy = Value.value;
 
 export enum Direction {
   Up = "up",

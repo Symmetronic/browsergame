@@ -1,11 +1,4 @@
-import {
-  approach,
-  centerX,
-  predictLandingX,
-  type MatchState,
-  type Random,
-  type Side,
-} from "#/src/game/simulation.ts";
+import * as Simulation from "#/src/game/simulation.ts";
 
 export type Difficulty = "easy" | "medium" | "hard";
 
@@ -28,22 +21,22 @@ const READABLE_BALL_SPEED = 8;
 const ANGLED_SHOT_OFFSET = 0.5;
 
 export interface Bot {
-  readonly move: (state: MatchState, dt: number) => number;
+  readonly move: (state: Simulation.MatchState, dt: number) => number;
 }
 
-export function createBot(
+export function create(
   difficulty: Difficulty,
-  side: Side,
-  random: Random = Math.random,
+  side: Simulation.Side,
+  random: Simulation.Random = Math.random,
 ): Bot {
   const skill = SKILLS[difficulty];
-  let target = centerX();
+  let target = Simulation.centerX();
   let untilDecision = 0;
 
-  function decide(state: MatchState): number {
-    const landing = predictLandingX(state.ball, side);
+  function decide(state: Simulation.MatchState): number {
+    const landing = Simulation.predictLandingX(state.ball, side);
     if (landing === null) {
-      return centerX();
+      return Simulation.centerX();
     }
     const speed = Math.hypot(state.ball.vx, state.ball.vy);
     const misjudgement = skill.aimError * (speed / READABLE_BALL_SPEED);
@@ -60,7 +53,12 @@ export function createBot(
         target = decide(state);
         untilDecision = skill.reactionTime;
       }
-      return approach(state.paddles[side], target, skill.maxSpeed, dt);
+      return Simulation.approach(
+        state.paddles[side],
+        target,
+        skill.maxSpeed,
+        dt,
+      );
     },
   };
 }

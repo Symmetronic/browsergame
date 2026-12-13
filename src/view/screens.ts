@@ -1,7 +1,7 @@
-import type { Difficulty } from "#/src/game/bot.ts";
+import type * as Bot from "#/src/game/bot.ts";
 
-export interface ScreenActions {
-  readonly playBot: (difficulty: Difficulty) => void;
+export interface Actions {
+  readonly playBot: (difficulty: Bot.Difficulty) => void;
   readonly host: () => void;
   readonly join: (typedCode: string) => void;
   readonly leave: () => void;
@@ -34,7 +34,7 @@ const TOAST_MS = 4000;
 
 const COPIED_FEEDBACK_MS = 1500;
 
-const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard"];
+const DIFFICULTIES: readonly Bot.Difficulty[] = ["easy", "medium", "hard"];
 
 const REMATCH_TEXT: Readonly<Record<RematchStatus, string>> = {
   none: "",
@@ -50,14 +50,14 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
   return element;
 }
 
-function selectedDifficulty(): Difficulty {
+function selectedDifficulty(): Bot.Difficulty {
   const checked = document.querySelector<HTMLInputElement>(
     'input[name="difficulty"]:checked',
   );
   return DIFFICULTIES.find((level) => level === checked?.value) ?? "medium";
 }
 
-export function createScreens(actions: ScreenActions): Screens {
+export function create(actions: Actions): Screens {
   const ui = {
     stage: byId("stage", HTMLDivElement),
     sound: byId("sound", HTMLButtonElement),

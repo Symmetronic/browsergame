@@ -1,7 +1,7 @@
-import type { PeerLink } from "#/src/net/peer-link.ts";
+import type * as PeerLink from "#/src/net/peer-link.ts";
 
 interface Endpoint {
-  readonly link: PeerLink;
+  readonly link: PeerLink.PeerLink;
   readonly receive: (message: unknown) => void;
   readonly hangUp: () => void;
 }
@@ -32,8 +32,8 @@ function createEndpoint(deliver: (message: unknown) => void): Endpoint {
 }
 
 export function createPeerLinkPair(): {
-  readonly host: PeerLink;
-  readonly guest: PeerLink;
+  readonly host: PeerLink.PeerLink;
+  readonly guest: PeerLink.PeerLink;
   readonly injectIntoGuest: (message: unknown) => void;
 } {
   const host: Endpoint = createEndpoint((message) => {

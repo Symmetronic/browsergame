@@ -1,10 +1,4 @@
-import type {
-  Ball,
-  MatchEvent,
-  MatchState,
-  Phase,
-  Side,
-} from "#/src/game/simulation.ts";
+import type * as Simulation from "#/src/game/simulation.ts";
 
 export type GuestMessage =
   | { readonly type: "paddle"; readonly x: number }
@@ -18,9 +12,9 @@ export type GuestMessage =
 export type HostMessage =
   | {
       readonly type: "snapshot";
-      readonly state: MatchState;
-      readonly events: readonly MatchEvent[];
-      readonly rematchVotes: readonly Side[];
+      readonly state: Simulation.MatchState;
+      readonly events: readonly Simulation.MatchEvent[];
+      readonly rematchVotes: readonly Simulation.Side[];
     }
   | { readonly type: "pong"; readonly sentAt: number };
 
@@ -34,17 +28,17 @@ function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function isSide(value: unknown): value is Side {
+function isSide(value: unknown): value is Simulation.Side {
   return value === "south" || value === "north";
 }
 
-function isPhase(value: unknown): value is Phase {
+function isPhase(value: unknown): value is Simulation.Phase {
   return value === "serving" || value === "playing" || value === "over";
 }
 
 function parseSideRecord(
   value: unknown,
-): Readonly<Record<Side, number>> | null {
+): Readonly<Record<Simulation.Side, number>> | null {
   if (
     !isFields(value) ||
     !isNumber(value["south"]) ||
@@ -55,7 +49,7 @@ function parseSideRecord(
   return { south: value["south"], north: value["north"] };
 }
 
-function parseBall(value: unknown): Ball | null {
+function parseBall(value: unknown): Simulation.Ball | null {
   if (!isFields(value)) {
     return null;
   }
@@ -65,7 +59,7 @@ function parseBall(value: unknown): Ball | null {
     : null;
 }
 
-function parseState(value: unknown): MatchState | null {
+function parseState(value: unknown): Simulation.MatchState | null {
   if (!isFields(value)) {
     return null;
   }
@@ -87,7 +81,7 @@ function parseState(value: unknown): MatchState | null {
   return { ball, paddles, score, phase, countdown, winner, receiver };
 }
 
-function parseEvent(value: unknown): MatchEvent | null {
+function parseEvent(value: unknown): Simulation.MatchEvent | null {
   if (!isFields(value)) {
     return null;
   }

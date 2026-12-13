@@ -1,9 +1,12 @@
-import type { MatchEvent, Side } from "#/src/game/simulation.ts";
+import type * as Simulation from "#/src/game/simulation.ts";
 
 export interface Audio {
   readonly isEnabled: () => boolean;
   readonly toggle: () => boolean;
-  readonly play: (events: readonly MatchEvent[], localSide: Side) => void;
+  readonly play: (
+    events: readonly Simulation.MatchEvent[],
+    localSide: Simulation.Side,
+  ) => void;
 }
 
 interface Tone {
@@ -31,7 +34,10 @@ const LENGTH = { blip: 0.07, note: 0.14, chord: 0.5 } as const;
 
 const STEP = 0.1;
 
-function tonesFor(event: MatchEvent, localSide: Side): readonly Tone[] {
+function tonesFor(
+  event: Simulation.MatchEvent,
+  localSide: Simulation.Side,
+): readonly Tone[] {
   switch (event.type) {
     case "paddleHit": {
       const frequency = event.side === localSide ? NOTE.hit : NOTE.opponentHit;
@@ -69,7 +75,7 @@ function tonesFor(event: MatchEvent, localSide: Side): readonly Tone[] {
   }
 }
 
-export function createAudio(): Audio {
+export function create(): Audio {
   let context: AudioContext | null = null;
   let enabled = false;
 

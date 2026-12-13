@@ -46,6 +46,50 @@ const noComments: Rule.RuleModule = {
   },
 };
 
+const MODULE_FILE = /^#\/src\/(?:.+\/)?(?<file>[^/]+)\.ts$/u;
+
+function interfaceNameOf(file: string): string {
+  return file
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join("");
+}
+
+const moduleInterfaces: Rule.RuleModule = {
+  meta: {
+    type: "suggestion",
+    messages: {
+      namespaceImport:
+        'Import a module\'s interface under the one name matching the module, e.g. import * as {{name}} from "{{source}}".',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      ImportDeclaration(node) {
+        const source = String(node.source.value);
+        const file = MODULE_FILE.exec(source)?.groups?.["file"];
+        if (file === undefined) {
+          return;
+        }
+        const name = interfaceNameOf(file);
+        const [specifier, ...others] = node.specifiers;
+        if (
+          specifier?.type !== "ImportNamespaceSpecifier" ||
+          specifier.local.name !== name ||
+          others.length > 0
+        ) {
+          context.report({
+            node,
+            messageId: "namespaceImport",
+            data: { name, source },
+          });
+        }
+      },
+    };
+  },
+};
+
 const recommendedConfigs: Config[] = [
   globalIgnores(
     ["node_modules/", "dist/", "build/", "coverage/"],
@@ -123,6 +167,18 @@ const stylisticConfigs: Config[] = [
     },
     rules: {
       "code-over-comments/no-comments": "error",
+    },
+  },
+  {
+    name: "module-interfaces",
+    files: [SOURCE_FILES, TEST_FILES],
+    plugins: {
+      "module-interfaces": {
+        rules: { "namespace-imports": moduleInterfaces },
+      },
+    },
+    rules: {
+      "module-interfaces/namespace-imports": "error",
     },
   },
   tseslint.configs.stylisticTypeChecked,
