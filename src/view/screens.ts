@@ -54,7 +54,9 @@ function selectedDifficulty(): Bot.Difficulty {
   const checked = document.querySelector<HTMLInputElement>(
     'input[name="difficulty"]:checked',
   );
-  return DIFFICULTIES.find((level) => level === checked?.value) ?? "medium";
+  return (
+    DIFFICULTIES.find((difficulty) => difficulty === checked?.value) ?? "medium"
+  );
 }
 
 export function create(actions: Actions): Screens {

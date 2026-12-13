@@ -2,13 +2,13 @@ import * as Simulation from "#/src/game/simulation.ts";
 
 export type Difficulty = "easy" | "medium" | "hard";
 
-interface BotSkill {
+interface Skill {
   readonly reactionTime: number;
   readonly maxSpeed: number;
   readonly aimError: number;
 }
 
-const SKILLS: Readonly<Record<Difficulty, BotSkill>> = {
+const SKILLS: Readonly<Record<Difficulty, Skill>> = {
   easy: { reactionTime: 0.35, maxSpeed: 6, aimError: 0.9 },
   medium: { reactionTime: 0.2, maxSpeed: 9, aimError: 0.55 },
   hard: { reactionTime: 0.1, maxSpeed: 12, aimError: 0.3 },

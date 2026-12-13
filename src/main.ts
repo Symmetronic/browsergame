@@ -10,7 +10,7 @@ import * as Screens from "#/src/view/screens.ts";
 
 interface ActiveSession {
   readonly session: Session.Session;
-  readonly opponentName: string;
+  readonly opponentLabel: string;
   readonly autopilot: Bot.Bot | null;
 }
 
@@ -63,7 +63,7 @@ let untilLatencyRefresh = 0;
 function createDemoSession(): ActiveSession {
   return {
     session: Session.againstBot("hard"),
-    opponentName: "",
+    opponentLabel: "",
     autopilot: Bot.create("medium", "south"),
   };
 }
@@ -73,7 +73,7 @@ function start(next: ActiveSession): void {
   active = next;
   renderer.reset();
   if (next.autopilot === null) {
-    screens.showPlaying(next.opponentName);
+    screens.showPlaying(next.opponentLabel);
   } else {
     screens.showMenu();
   }
@@ -82,7 +82,7 @@ function start(next: ActiveSession): void {
 function startBotMatch(difficulty: Bot.Difficulty): void {
   start({
     session: Session.againstBot(difficulty),
-    opponentName: `vs Bot · ${difficulty}`,
+    opponentLabel: `vs Bot · ${difficulty}`,
     autopilot: null,
   });
 }
@@ -107,7 +107,7 @@ function startOnline(session: Session.Session, link: PeerLink.PeerLink): void {
       screens.toast("Your opponent left the game.");
     }
   });
-  start({ session, opponentName: "vs Friend", autopilot: null });
+  start({ session, opponentLabel: "vs Friend", autopilot: null });
 }
 
 function messageFor(error: unknown): string {
@@ -232,8 +232,8 @@ function updateLatency(dt: number): void {
   const latency = active.session.latency();
   screens.setOpponentLabel(
     latency === null
-      ? active.opponentName
-      : `${active.opponentName} · ${String(Math.round(latency))} ms`,
+      ? active.opponentLabel
+      : `${active.opponentLabel} · ${String(Math.round(latency))} ms`,
   );
 }
 

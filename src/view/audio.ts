@@ -1,7 +1,6 @@
 import type * as Simulation from "#/src/game/simulation.ts";
 
 export interface Audio {
-  readonly isEnabled: () => boolean;
   readonly toggle: () => boolean;
   readonly play: (
     events: readonly Simulation.MatchEvent[],
@@ -93,7 +92,6 @@ export function create(): Audio {
   }
 
   return {
-    isEnabled: () => enabled,
     toggle() {
       enabled = !enabled;
       if (enabled) {

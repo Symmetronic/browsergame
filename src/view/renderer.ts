@@ -12,11 +12,11 @@ export interface Renderer {
 }
 
 interface Particle {
-  x: number;
-  y: number;
+  readonly x: number;
+  readonly y: number;
   readonly vx: number;
   readonly vy: number;
-  life: number;
+  readonly life: number;
   readonly maxLife: number;
   readonly color: string;
   readonly size: number;
