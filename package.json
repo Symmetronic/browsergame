@@ -58,8 +58,5 @@
       "minimatch": "^11.0.8",
       "tar": "^8.0.2"
     }
-  },
-  "dependencies": {
-    "peerjs": "1.5.5"
   }
 }
