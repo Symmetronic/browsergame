@@ -29,9 +29,9 @@ const SPEED_STEP = 0.55;
 
 const POWER_UP_CHANCE = 0.38;
 
-const CORNER_ASSIST = 0.18;
-
 const ALIGNED = 1e-6;
+
+const MAX_LEGS = 4;
 
 const HALF = 0.5;
 
@@ -445,80 +445,125 @@ function move(
   player: Player,
   wanted: Arena.Direction | null,
 ): Player {
-  const onIce = state.layout.ice[cellUnder(state.layout, player)] === true;
-  const direction = wanted ?? (onIce ? player.moving : null);
-  if (direction === null) {
-    return player.moving === null ? player : { ...player, moving: null };
+  let current = player;
+  let budget = speedOf(player);
+  let last = player.moving;
+  let travelled: Arena.Direction | null = null;
+  for (let leg = 0; leg < MAX_LEGS && budget > ALIGNED; leg++) {
+    const direction = heading(state, current, last, wanted);
+    if (direction === null) {
+      break;
+    }
+    const target = nextCenter(current, direction);
+    const distance =
+      Math.abs(target.x - current.x) + Math.abs(target.y - current.y);
+    last = direction;
+    travelled = direction;
+    if (budget < distance) {
+      const { dx, dy } = Arena.offsetOf(direction);
+      current = {
+        ...current,
+        x: current.x + dx * budget,
+        y: current.y + dy * budget,
+      };
+      break;
+    }
+    budget -= distance;
+    const arrived = { ...current, x: target.x, y: target.y };
+    const exit = portalExit(state, arrived);
+    current = exit ?? arrived;
+    if (exit !== null) {
+      break;
+    }
   }
-  const moved = advance(state, player, direction);
-  const travelled = moved.x !== player.x || moved.y !== player.y;
-  return teleport(state, player, {
-    ...moved,
-    facing: direction,
-    moving: travelled ? direction : null,
-  });
+  return {
+    ...current,
+    facing: travelled ?? wanted ?? player.facing,
+    moving: travelled,
+  };
 }
 
-function advance(
+function heading(
+  state: State,
+  player: Player,
+  last: Arena.Direction | null,
+  wanted: Arena.Direction | null,
+): Arena.Direction | null {
+  if (centered(player)) {
+    const onIce = state.layout.ice[cellUnder(state.layout, player)] === true;
+    if (wanted !== null && open(state, player, wanted)) {
+      return wanted;
+    }
+    if (
+      last !== null &&
+      (wanted !== null || onIce) &&
+      open(state, player, last)
+    ) {
+      return last;
+    }
+    return null;
+  }
+  const committed = last ?? player.facing;
+  const back = opposite(committed);
+  if (wanted === back && open(state, player, back)) {
+    return back;
+  }
+  if (open(state, player, committed)) {
+    return committed;
+  }
+  return open(state, player, back) ? back : null;
+}
+
+function centered(player: Pick<Player, "x" | "y">): boolean {
+  return (
+    Math.abs(player.x - (Math.floor(player.x) + HALF)) <= ALIGNED &&
+    Math.abs(player.y - (Math.floor(player.y) + HALF)) <= ALIGNED
+  );
+}
+
+function nextCenter(
+  player: Pick<Player, "x" | "y">,
+  direction: Arena.Direction,
+): { x: number; y: number } {
+  const { dx, dy } = Arena.offsetOf(direction);
+  return { x: towards(player.x, dx), y: towards(player.y, dy) };
+}
+
+function towards(value: number, sign: number): number {
+  const fromCenter = value - HALF;
+  if (sign > 0) {
+    return Math.floor(fromCenter + ALIGNED) + 1 + HALF;
+  }
+  if (sign < 0) {
+    return Math.ceil(fromCenter - ALIGNED) - 1 + HALF;
+  }
+  return value;
+}
+
+function open(
   state: State,
   player: Player,
   direction: Arena.Direction,
-): Player {
-  const horizontal = Arena.isHorizontal(direction);
-  const { dx, dy } = Arena.offsetOf(direction);
-  const column = Math.floor(player.x);
-  const row = Math.floor(player.y);
-  const along = horizontal ? player.x : player.y;
-  const across = horizontal ? player.y : player.x;
-  const lane = (horizontal ? row : column) + HALF;
-  const offset = across - lane;
-  const ahead = passable(state, player, column + dx, row + dy);
-  const speed = speedOf(player);
-
-  let nextAlong = along;
-  let nextAcross: number;
-  if (Math.abs(offset) > ALIGNED) {
-    const side = Math.sign(offset);
-    const sideways = horizontal
-      ? passable(state, player, column + dx, row + side) &&
-        passable(state, player, column, row + side)
-      : passable(state, player, column + side, row + dy) &&
-        passable(state, player, column + side, row);
-    if (!ahead && sideways && Math.abs(offset) >= CORNER_ASSIST) {
-      nextAcross = across + side * speed;
-    } else {
-      const correction = Math.min(speed, Math.abs(offset));
-      nextAcross = across - side * correction;
-      const rest = speed - correction;
-      if (ahead && rest > 0 && Math.abs(nextAcross - lane) <= ALIGNED) {
-        nextAlong = along + (horizontal ? dx : dy) * rest;
-      }
-    }
-  } else {
-    nextAcross = lane;
-    const sign = horizontal ? dx : dy;
-    const center = (horizontal ? column : row) + HALF;
-    nextAlong = ahead
-      ? along + sign * speed
-      : clampTowards(along, center, sign, speed);
-  }
-
-  return horizontal
-    ? { ...player, x: nextAlong, y: nextAcross }
-    : { ...player, x: nextAcross, y: nextAlong };
+): boolean {
+  const target = nextCenter(player, direction);
+  return passable(state, player, Math.floor(target.x), Math.floor(target.y));
 }
 
-function clampTowards(
-  value: number,
-  center: number,
-  sign: number,
-  speed: number,
-): number {
-  if ((center - value) * sign <= 0) {
-    return value;
+function opposite(direction: Arena.Direction): Arena.Direction {
+  switch (direction) {
+    case Arena.Direction.Up: {
+      return Arena.Direction.Down;
+    }
+    case Arena.Direction.Right: {
+      return Arena.Direction.Left;
+    }
+    case Arena.Direction.Down: {
+      return Arena.Direction.Up;
+    }
+    case Arena.Direction.Left: {
+      return Arena.Direction.Right;
+    }
   }
-  const next = value + sign * speed;
-  return (center - next) * sign < 0 ? center : next;
 }
 
 function passable(
@@ -546,15 +591,13 @@ function passable(
   return !state.bombs.some((bomb) => bomb.cell === cell);
 }
 
-function teleport(state: State, before: Player, after: Player): Player {
-  const from = cellUnder(state.layout, before);
-  const to = cellUnder(state.layout, after);
-  const partner = state.layout.portals.get(to);
-  if (from === to || partner === undefined) {
-    return after;
+function portalExit(state: State, arrived: Player): Player | null {
+  const partner = state.layout.portals.get(cellUnder(state.layout, arrived));
+  if (partner === undefined) {
+    return null;
   }
   return {
-    ...after,
+    ...arrived,
     x: Arena.columnOf(state.layout, partner) + HALF,
     y: Arena.rowOf(state.layout, partner) + HALF,
   };

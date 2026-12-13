@@ -26,11 +26,11 @@ const BOMB_KEYS: ReadonlySet<string> = new Set(["Space", "Enter", "KeyE"]);
 
 const EMOTE_KEY_PREFIX = "Digit";
 
-const DEADZONE_PX = 12;
+const DEADZONE_PX = 8;
 
 const STICK_RANGE_PX = 46;
 
-const AXIS_HYSTERESIS = 1.3;
+const AXIS_HYSTERESIS = 1.15;
 
 const HALF = 0.5;
 
@@ -49,6 +49,7 @@ export function create(emotes: number): Controls {
 class Input implements Controls {
   public readonly element: HTMLElement;
   private readonly held: Arena.Direction[] = [];
+  private tapped: Arena.Direction | null = null;
   private stickDirection: Arena.Direction | null = null;
   private stickPointer: number | null = null;
   private stickOrigin = { x: 0, y: 0 };
@@ -93,6 +94,7 @@ class Input implements Controls {
     });
     window.addEventListener("blur", () => {
       this.held.length = 0;
+      this.tapped = null;
       this.releaseStick();
     });
   }
@@ -101,7 +103,9 @@ class Input implements Controls {
     if (!this.active) {
       return null;
     }
-    return this.stickDirection ?? this.held.at(-1) ?? null;
+    const direction = this.stickDirection ?? this.held.at(-1) ?? this.tapped;
+    this.tapped = null;
+    return direction;
   }
 
   public onBomb(handler: () => void): void {
@@ -125,6 +129,7 @@ class Input implements Controls {
     this.element.classList.toggle("active", active);
     if (!active) {
       this.held.length = 0;
+      this.tapped = null;
       this.releaseStick();
     }
   }
@@ -146,6 +151,7 @@ class Input implements Controls {
       event.preventDefault();
       if (!this.held.includes(direction)) {
         this.held.push(direction);
+        this.tapped = direction;
       }
       return;
     }
@@ -217,6 +223,7 @@ class Input implements Controls {
       return;
     }
     this.stickDirection = this.pickDirection(dx, dy);
+    this.tapped = this.stickDirection;
   }
 
   private pickDirection(dx: number, dy: number): Arena.Direction {
