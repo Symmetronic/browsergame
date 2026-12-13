@@ -2,7 +2,7 @@
 
 These standards apply to everyone who changes this repository — humans and LLM agents alike.
 
-The concrete rules live in the tool configuration files and scripts in this repository. This document does not repeat them; it only covers what tooling cannot express.
+The concrete rules live in the tool configuration files and scripts in this repository. This document does not repeat them; it only covers what tooling cannot express or what needs judgment.
 
 ## Principles
 
@@ -26,7 +26,7 @@ The concrete rules live in the tool configuration files and scripts in this repo
 - Work inside the Dev Container.
 - A change is done only when `npm run verify` passes.
 - Fix the code, not the checks. Never weaken, disable or work around a check, hook or CI step to get a green result.
-- New conventions belong in tooling. If a rule matters, enforce it with a tool rather than documenting it here.
+- New conventions belong in tooling. Enforce a rule with a tool when it holds without exceptions; state it here as a direction when it needs judgment, e.g. where frameworks differ.
 
 ## Commits and pull requests
 
