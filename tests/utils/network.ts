@@ -57,7 +57,7 @@ function endpoint(
   };
 }
 
-export function createWire(): Wire {
+function createWire(): Wire {
   const inFlight: (() => void)[] = [];
   let toGuest = 0;
   let toHost = 0;

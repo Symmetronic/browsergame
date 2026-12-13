@@ -13,11 +13,11 @@ export const SUDDEN_DEATH_TICK = SUDDEN_DEATH_SECONDS * TICK_RATE;
 
 export const CLOSING_INTERVAL_TICKS = 8;
 
-export const MAX_CAPACITY = 8;
+const MAX_CAPACITY = 8;
 
-export const MAX_RANGE = 8;
+const MAX_RANGE = 8;
 
-export const MAX_SPEED = 5;
+const MAX_SPEED = 5;
 
 const START_CAPACITY = 1;
 
@@ -61,7 +61,7 @@ export interface Bomb {
   readonly fuse: number;
 }
 
-export interface Reveal {
+interface Reveal {
   readonly cell: number;
   readonly tile: Arena.Tile;
 }

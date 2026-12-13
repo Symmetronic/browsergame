@@ -1,3 +1,3 @@
-const heading = document.createElement("h1");
-heading.textContent = "Browsergame";
-document.body.append(heading);
+import * as App from "#/src/view/app.ts";
+
+App.start(document.body);
