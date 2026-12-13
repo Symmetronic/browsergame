@@ -4,7 +4,7 @@ import * as Match from "#/src/game/match.ts";
 import * as Round from "#/src/game/round.ts";
 import * as Lobby from "#/src/session/lobby.ts";
 
-export const VERSION = 1;
+export const VERSION = 2;
 
 export const EMOTES = 6;
 

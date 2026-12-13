@@ -61,6 +61,8 @@ const CENTERED = 0.5;
 
 const HALF = 0.5;
 
+const ALIGNED = 1e-6;
+
 interface Path {
   readonly first: Arena.Direction | null;
   readonly cell: number;
@@ -173,13 +175,17 @@ function steer(view: View, target: number | null): Arena.Direction | null {
   if (target !== view.here) {
     return route(view, target)?.first ?? null;
   }
-  const tolerance = Round.speedOf(view.me) * CENTERED;
   const dx = Math.floor(view.me.x) + HALF - view.me.x;
   const dy = Math.floor(view.me.y) + HALF - view.me.y;
-  if (Math.abs(dx) >= tolerance) {
+  const toCenter = towardsCenter(dx, dy);
+  return toCenter === view.me.moving ? null : toCenter;
+}
+
+function towardsCenter(dx: number, dy: number): Arena.Direction | null {
+  if (Math.abs(dx) > ALIGNED) {
     return dx > 0 ? Arena.Direction.Right : Arena.Direction.Left;
   }
-  if (Math.abs(dy) >= tolerance) {
+  if (Math.abs(dy) > ALIGNED) {
     return dy > 0 ? Arena.Direction.Down : Arena.Direction.Up;
   }
   return null;

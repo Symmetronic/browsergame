@@ -130,11 +130,11 @@ class App {
     });
     const session = this.session;
     const playing = session?.playing() === true;
-    const view = playing ? session.view(now) : null;
     if (session !== null && playing) {
       session.steer(this.controls.direction());
       session.advance(now);
     }
+    const view = playing ? session.view(now) : null;
     const moments = this.renderer.frame(view, now, (slot) =>
       this.colorOf(slot),
     );

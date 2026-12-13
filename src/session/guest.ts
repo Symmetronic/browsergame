@@ -69,7 +69,7 @@ class Guest implements Session.Session {
   private nextSequence = 0;
   private lastLocalTick: number | null = null;
   private localTicks = 0;
-  private direction: Arena.Direction | null = null;
+  private readonly steering = new Session.Steering();
   private bombQueued = false;
   private predicted: Round.Player | null = null;
   private correction = { x: 0, y: 0, at: 0 };
@@ -141,7 +141,7 @@ class Guest implements Session.Session {
   }
 
   public steer(direction: Arena.Direction | null): void {
-    this.direction = direction;
+    this.steering.steer(direction);
   }
 
   public bomb(): void {
@@ -312,7 +312,7 @@ class Guest implements Session.Session {
       (latest.phase === Match.Phase.Playing ||
         latest.phase === Match.Phase.Ending);
     const input: Round.Input = accepting
-      ? { direction: this.direction, bomb: this.bombQueued }
+      ? { direction: this.steering.take(), bomb: this.bombQueued }
       : Round.IDLE;
     this.bombQueued = false;
     const sequence = this.nextSequence;
@@ -341,7 +341,7 @@ class Guest implements Session.Session {
   private reconcile(now: number): void {
     const before = this.displayed(now);
     this.predicted = this.predict();
-    const after = this.predicted;
+    const after = this.leading(now);
     if (before === null || after === null) {
       return;
     }
@@ -380,14 +380,59 @@ class Guest implements Session.Session {
   }
 
   private displayed(now: number): { x: number; y: number } | null {
-    if (this.predicted === null) {
+    const leading = this.leading(now);
+    if (leading === null) {
       return null;
     }
     const factor = this.fade(now);
     return {
-      x: this.predicted.x + this.correction.x * factor,
-      y: this.predicted.y + this.correction.y * factor,
+      x: leading.x + this.correction.x * factor,
+      y: leading.y + this.correction.y * factor,
     };
+  }
+
+  private leading(now: number): { x: number; y: number } | null {
+    const predicted = this.predicted;
+    if (predicted === null) {
+      return null;
+    }
+    const ahead = this.ahead(predicted);
+    if (
+      this.lastLocalTick === null ||
+      Math.abs(ahead.x - predicted.x) + Math.abs(ahead.y - predicted.y) >
+        TELEPORT_DISTANCE
+    ) {
+      return predicted;
+    }
+    const alpha = Math.min(
+      1,
+      Math.max(0, (now - this.lastLocalTick) / Session.TICK_MS),
+    );
+    return {
+      x: predicted.x + (ahead.x - predicted.x) * alpha,
+      y: predicted.y + (ahead.y - predicted.y) * alpha,
+    };
+  }
+
+  private ahead(predicted: Round.Player): Round.Player {
+    const latest = this.latest;
+    const layout = this.layout;
+    if (latest === null || layout === null || !predicted.alive) {
+      return predicted;
+    }
+    const state = this.roundState(latest, layout);
+    return (
+      Round.predict(
+        {
+          ...state,
+          players: state.players.map((player) =>
+            player.slot === predicted.slot ? predicted : player,
+          ),
+        },
+        predicted.slot,
+        [{ direction: this.steering.current(), bomb: false }],
+      ) ?? predicted
+    );
   }
 
   private ownPlayer(fallback: Round.Player, now: number): Round.Player {

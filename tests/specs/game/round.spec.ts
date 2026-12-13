@@ -12,7 +12,9 @@ const SHORT_WALK = 10;
 
 const LONG_WALK = 60;
 
-const SLIGHTLY_BELOW_LANE = 0.25;
+const HALF = 0.5;
+
+const FEW_TICKS = 2;
 
 const SHORT_RANGE = 1;
 
@@ -39,6 +41,10 @@ function holding(
 const RIGHT = holding({ direction: Arena.Direction.Right });
 
 const LEFT = holding({ direction: Arena.Direction.Left });
+
+const UP = holding({ direction: Arena.Direction.Up });
+
+const DOWN = holding({ direction: Arena.Direction.Down });
 
 const BOMB = holding({ bomb: true });
 
@@ -104,21 +110,43 @@ describe("round", () => {
     assert.deepEqual(position(moved), art.center("x"));
   });
 
-  it("slides a player around a corner they nearly cleared", () => {
-    const art = arenaFromArt(["#####", "#0#.#", "#x..#", "#####"]);
-    const state = Round.create(art.layout, [ME], SEED);
-    const offLane = {
-      ...state,
-      players: [{ ...player(state), y: player(state).y + SLIGHTLY_BELOW_LANE }],
-    };
+  it("moves a player exactly one cell on a short tap", () => {
+    const art = arenaFromArt(["######", "#0x..#", "######"]);
 
-    const moved = run(offLane, SHORT_WALK, RIGHT);
+    const tapped = run(Round.create(art.layout, [ME], SEED), 1, RIGHT);
+    const rested = run(tapped, SHORT_WALK);
 
-    assert.equal(
-      Arena.rowOf(art.layout, cellOf(moved)),
-      Arena.rowOf(art.layout, art.mark("x")),
-    );
-    assert.ok(player(moved).x > art.center("x").x);
+    assert.deepEqual(position(rested), art.center("x"));
+    assert.equal(player(rested).moving, null);
+  });
+
+  it("turns at the next opening while the player holds a blocked direction", () => {
+    const art = arenaFromArt(["#######", "#0....#", "###x###", "#######"]);
+    const started = run(Round.create(art.layout, [ME], SEED), 1, RIGHT);
+
+    const turned = run(started, LONG_WALK, DOWN);
+
+    assert.deepEqual(position(turned), art.center("x"));
+  });
+
+  it("turns a player back at once in the middle of a step", () => {
+    const { layout } = arenaFromArt(["#######", "#.0...#", "#######"]);
+    const stepping = run(Round.create(layout, [ME], SEED), FEW_TICKS, RIGHT);
+
+    const turned = run(stepping, 1, LEFT);
+
+    assert.ok(player(turned).x < player(stepping).x);
+    assert.equal(player(turned).facing, Arena.Direction.Left);
+  });
+
+  it("only turns a standing player to face a blocked direction", () => {
+    const { layout } = arenaFromArt(["#####", "#0..#", "#####"]);
+    const state = Round.create(layout, [ME], SEED);
+
+    const facing = run(state, SHORT_WALK, UP);
+
+    assert.deepEqual(position(facing), position(state));
+    assert.equal(player(facing).facing, Arena.Direction.Up);
   });
 
   it("lets a player walk off their bomb but not back onto it", () => {
@@ -255,13 +283,15 @@ describe("round", () => {
     assert.equal(player(slid).moving, null);
   });
 
-  it("stops a player on plain floor when they let go", () => {
+  it("finishes the step to the next cell center when the player lets go", () => {
     const { layout } = arenaFromArt(["########", "#0.....#", "########"]);
     const pushed = run(Round.create(layout, [ME], SEED), SHORT_WALK, RIGHT);
 
     const rested = run(pushed, SHORT_WALK);
 
-    assert.deepEqual(position(rested), position(pushed));
+    assert.ok(player(rested).x > player(pushed).x);
+    assert.equal(player(rested).x % 1, HALF);
+    assert.deepEqual(position(run(rested, SHORT_WALK)), position(rested));
   });
 
   it("teleports a player who enters a portal to its partner", () => {
@@ -273,9 +303,15 @@ describe("round", () => {
       "#######",
     ]);
 
-    const moved = run(Round.create(art.layout, [ME], SEED), SHORT_WALK, RIGHT);
+    const entered = run(
+      Round.create(art.layout, [ME], SEED),
+      SHORT_WALK,
+      RIGHT,
+    );
 
-    assert.equal(cellOf(moved), art.mark("x"));
+    const moved = run(entered, SHORT_WALK);
+
+    assert.deepEqual(position(moved), art.center("x"));
   });
 
   it("closes the arena cell by cell once sudden death starts", () => {

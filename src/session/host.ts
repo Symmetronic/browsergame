@@ -106,7 +106,7 @@ class Host implements Session.Session {
   private readonly brains = new Map<number, Bot.Brain>();
   private readonly handlers: ((event: Session.Event) => void)[] = [];
   private readonly mySlot: number;
-  private direction: Arena.Direction | null = null;
+  private readonly steering = new Session.Steering();
   private bombQueued = false;
   private lastTick: number | null = null;
   private hostTick = 0;
@@ -194,15 +194,28 @@ class Host implements Session.Session {
       round: {
         ...match.round,
         players: match.round.players.map((player) =>
-          blend(before.players, player, alpha),
+          player.slot === this.mySlot
+            ? blend([player], this.ahead(match.round, player), alpha)
+            : blend(before.players, player, alpha),
         ),
       },
       pendingBombs: [],
     };
   }
 
+  private ahead(round: Round.State, player: Round.Player): Round.Player {
+    if (!player.alive) {
+      return player;
+    }
+    return (
+      Round.predict(round, player.slot, [
+        { direction: this.steering.current(), bomb: false },
+      ]) ?? player
+    );
+  }
+
   public steer(direction: Arena.Direction | null): void {
-    this.direction = direction;
+    this.steering.steer(direction);
   }
 
   public bomb(): void {
@@ -313,7 +326,7 @@ class Host implements Session.Session {
     }
     const inputs = new Map<number, Round.Input>();
     inputs.set(this.mySlot, {
-      direction: this.direction,
+      direction: this.steering.take(),
       bomb: this.bombQueued,
     });
     this.bombQueued = false;

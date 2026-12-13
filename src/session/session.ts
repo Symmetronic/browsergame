@@ -70,3 +70,25 @@ export const PING_EVERY_MS = 1000;
 export const TIMEOUT_MS = 8000;
 
 export const EMOTE_COOLDOWN_MS = 700;
+
+export class Steering {
+  private held: Arena.Direction | null = null;
+  private tapped: Arena.Direction | null = null;
+
+  public steer(direction: Arena.Direction | null): void {
+    this.held = direction;
+    if (direction !== null) {
+      this.tapped = direction;
+    }
+  }
+
+  public current(): Arena.Direction | null {
+    return this.held ?? this.tapped;
+  }
+
+  public take(): Arena.Direction | null {
+    const direction = this.current();
+    this.tapped = null;
+    return direction;
+  }
+}
