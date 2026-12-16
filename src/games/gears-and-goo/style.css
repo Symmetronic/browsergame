@@ -275,6 +275,62 @@
   color: var(--gg-sand);
 }
 
+.gears-and-goo .gg-wave {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gears-and-goo .gg-wave-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.gears-and-goo .gg-wave-fill {
+  display: block;
+  height: 100%;
+  background: var(--gg-sand);
+}
+
+.gears-and-goo .gg-wave-soon {
+  border-color: #ff8a5c;
+  animation: gears-and-goo-pulse 0.5s ease-in-out infinite;
+}
+
+.gears-and-goo .gg-wave-soon .gg-wave-fill {
+  background: #ff8a5c;
+}
+
+.gears-and-goo .gg-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gears-and-goo .gg-lane-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gears-and-goo .gg-lane {
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--gg-line);
+  border-radius: 10px;
+  background: #241f18;
+  cursor: pointer;
+}
+
+.gears-and-goo .gg-lane[aria-checked="true"] {
+  border-color: var(--gg-sand);
+  background: #3a2f20;
+}
+
 .gears-and-goo .gg-spacer {
   flex: 1;
 }
@@ -585,19 +641,41 @@
   }
 
   .gears-and-goo .gg-top {
-    gap: 6px;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .gears-and-goo .gg-top .gg-button:not(.gg-icon) {
+    padding: 0 8px;
   }
 
   .gears-and-goo .gg-stat {
     padding: 6px 8px;
   }
 
-  .gears-and-goo .gg-top .gg-rate {
+  .gears-and-goo .gg-top .gg-rate,
+  .gears-and-goo .gg-top .gg-bases {
     display: none;
   }
 
-  .gears-and-goo .gg-top .gg-button:not(.gg-icon) {
-    padding: 0 10px;
+  .gears-and-goo .gg-top .gg-stat,
+  .gears-and-goo .gg-top .gg-button {
+    min-height: 40px;
+  }
+
+  .gears-and-goo .gg-top .gg-icon {
+    min-width: 40px;
+    padding: 0 6px;
+  }
+
+  .gears-and-goo .gg-leave-battle {
+    width: 40px;
+    font-size: 0 !important;
+  }
+
+  .gears-and-goo .gg-leave-battle::before {
+    content: "✕";
+    font-size: 18px;
   }
 
   .gears-and-goo .gg-panel {

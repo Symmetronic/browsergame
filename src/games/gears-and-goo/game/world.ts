@@ -29,6 +29,8 @@ export function unitCap(bases: number): number {
 }
 export const TICKS_PER_SECOND = 20;
 export const TICK = 1 / TICKS_PER_SECOND;
+export const WAVE_SECONDS = 30;
+export const WAVE_TICKS = WAVE_SECONDS * TICKS_PER_SECOND;
 export const BASE_TARGET = 0x8000;
 export const NO_TARGET = 0xffff;
 
@@ -46,7 +48,6 @@ const SIM = {
   knockback: 30,
   levelBonus: 0.35,
   garrison: 2,
-  wave: 4,
   shieldDelay: 2.5,
   shieldRegen: 2,
   charge: 0.45,
@@ -56,7 +57,6 @@ const SIM = {
   idSpace: 0x7fff,
   baseRadius: 50,
   towerHeight: 0.8,
-  routeEvery: 10,
   jitter: 0.15,
 } as const;
 
@@ -66,6 +66,7 @@ export enum Command {
   Upgrade = "upgrade",
   Tower = "tower",
   Research = "research",
+  Route = "route",
 }
 
 export type Order =
@@ -81,7 +82,12 @@ export type Order =
     }
   | { readonly type: Command.Upgrade; readonly base: number }
   | { readonly type: Command.Tower; readonly base: number }
-  | { readonly type: Command.Research; readonly card: Card };
+  | { readonly type: Command.Research; readonly card: Card }
+  | {
+      readonly type: Command.Route;
+      readonly base: number;
+      readonly toward: number | null;
+    };
 
 export interface Seat {
   readonly team: number;
@@ -144,6 +150,7 @@ export class Base {
   public timer = 0;
   public contested = false;
   public attackers = NEUTRAL;
+  public lane: number | null = null;
 
   public constructor(public readonly spec: Board.BaseSpec) {}
 
@@ -161,6 +168,11 @@ export class Base {
     this.towerHealth = this.tower ? this.towerMax : 0;
     this.hold = 1;
     this.timer = 0;
+    this.lane = null;
+  }
+
+  public steer(toward: number | null): void {
+    this.lane = toward;
   }
 
   public specialize(style: Style): void {
@@ -379,6 +391,7 @@ export class World {
   public time = 0;
   public tick = 0;
   public outcome: Outcome | null = null;
+  public wave = 0;
   private readonly random: Random;
   private projectiles: Projectile[] = [];
   private nextId = 1;
@@ -459,7 +472,21 @@ export class World {
         base.build();
         return true;
       }
+      case Command.Route: {
+        if (
+          order.toward !== null &&
+          this.layout.neighbors[base.id]?.includes(order.toward) !== true
+        ) {
+          return false;
+        }
+        base.steer(order.toward);
+        return true;
+      }
     }
+  }
+
+  public waveIn(): number {
+    return WAVE_TICKS - (this.tick % WAVE_TICKS);
   }
 
   public towerCost(seat: number, baseId: number): number {
@@ -507,7 +534,8 @@ export class World {
     this.tick += 1;
     this.economy();
     this.produce();
-    if (this.tick % SIM.routeEvery === 0) {
+    if (this.tick % WAVE_TICKS === 0) {
+      this.wave += 1;
       this.release();
     }
     const order =
@@ -653,10 +681,10 @@ export class World {
           unit.team === base.team,
       );
       const extra = idle.length - this.garrisonCap(base);
-      if (extra < SIM.wave) {
+      if (extra <= 0) {
         continue;
       }
-      const goal = this.nextGoal(base.id, base.team);
+      const goal = this.nextGoal(base.id, base.team, null);
       for (const unit of idle.slice(0, extra)) {
         unit.route(goal);
       }
@@ -670,7 +698,15 @@ export class World {
     ).length;
   }
 
-  private nextGoal(from: number, team: number): number | null {
+  private nextGoal(
+    from: number,
+    team: number,
+    came: number | null,
+  ): number | null {
+    const base = this.bases[from];
+    if (base?.team === team && base.lane !== null && base.lane !== came) {
+      return base.lane;
+    }
     return Board.nextHop(
       this.layout,
       from,
@@ -726,12 +762,12 @@ export class World {
     ) {
       return;
     }
-    if (this.idleAt(goal) < this.garrisonCap(goal)) {
-      unit.settle(goal.id);
+    const came = unit.home;
+    unit.settle(goal.id);
+    if (this.idleAt(goal) <= this.garrisonCap(goal)) {
       return;
     }
-    unit.settle(goal.id);
-    unit.route(this.nextGoal(goal.id, unit.team));
+    unit.route(this.nextGoal(goal.id, unit.team, came));
   }
 
   private advance(id: number): void {

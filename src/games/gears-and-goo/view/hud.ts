@@ -19,6 +19,8 @@ import {
 import {
   Command,
   NEUTRAL,
+  TICKS_PER_SECOND,
+  WAVE_TICKS,
   unitCap,
   type Order,
 } from "#/src/games/gears-and-goo/game/world.ts";
@@ -75,7 +77,16 @@ const LAYOUT = {
   phone: "(max-width: 760px)",
 } as const;
 const MILLISECONDS = 1000;
+const WAVE_SOON = 5;
+const ARROWS = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"] as const;
+
+function arrow(angle: number): string {
+  const turn = Math.PI + Math.PI;
+  const slot = Math.round(((angle % turn) + turn) / (turn / ARROWS.length));
+  return ARROWS[slot % ARROWS.length] ?? "→";
+}
 const DECIMALS = 10;
+const PERCENT = 100;
 const ZOOM_STEP = 1.3;
 
 interface Toast {
@@ -138,6 +149,11 @@ export class Hud {
   private readonly ore = stat("Ore");
   private readonly bases = stat("Bases");
   private readonly units = stat("Units");
+  private readonly waveChip: HTMLElement;
+  private readonly waveText: HTMLElement;
+  private readonly waveLabel: HTMLElement;
+  private readonly waveBar: HTMLElement;
+  private lastWave = 0;
   private readonly researchButton: HTMLButtonElement;
   private readonly muteButton: HTMLButtonElement;
   private readonly panel: HTMLElement;
@@ -175,16 +191,30 @@ export class Hud {
       "gg-button gg-icon",
       "Sound",
     );
+    this.waveText = element("strong");
+    this.waveLabel = element("span", { className: "gg-label", text: "Wave" });
+    this.waveBar = element("span", { className: "gg-wave-fill" });
+    this.waveChip = element(
+      "div",
+      { className: "gg-stat gg-wave", attributes: { role: "timer" } },
+      [
+        this.waveLabel,
+        this.waveText,
+        element("span", { className: "gg-wave-bar" }, [this.waveBar]),
+      ],
+    );
     this.ore.node.classList.add("gg-ore");
+    this.bases.node.classList.add("gg-bases");
     this.ore.node.style.setProperty("--gg-accent", tint(scene.match.seat).main);
     this.top = element("header", { className: "gg-top" }, [
       this.ore.node,
       this.bases.node,
       this.units.node,
+      this.waveChip,
       element("div", { className: "gg-spacer" }),
       this.researchButton,
       this.muteButton,
-      button("Leave", options.leave, "gg-button gg-leave-battle"),
+      button("Leave", options.leave, "gg-button gg-leave-battle", "Leave"),
     ]);
     this.panel = element("aside", {
       className: "gg-panel",
@@ -379,6 +409,7 @@ export class Hud {
       return false;
     });
     this.updateTop(picture, me);
+    this.updateWave(picture, now);
     this.updateStatus(picture, me);
     this.updatePanel(picture, me);
     this.updateArrows(picture);
@@ -413,6 +444,30 @@ export class Hud {
     this.muteButton.setAttribute("aria-pressed", String(!muted));
   }
 
+  private updateWave(picture: Picture, now: number): void {
+    const seconds = Math.ceil(picture.waveIn / TICKS_PER_SECOND);
+    setText(this.waveLabel, `Wave ${String(picture.wave + 1)} in`);
+    setText(this.waveText, `${String(seconds)}s`);
+    this.waveChip.setAttribute(
+      "aria-label",
+      `Wave ${String(picture.wave + 1)} in ${String(seconds)} seconds`,
+    );
+    this.waveBar.style.setProperty(
+      "width",
+      `${String(Math.round((1 - picture.waveIn / WAVE_TICKS) * PERCENT))}%`,
+    );
+    this.waveChip.classList.toggle("gg-wave-soon", seconds <= WAVE_SOON);
+    if (picture.wave > this.lastWave) {
+      this.lastWave = picture.wave;
+      this.options.sound.play(Cue.Horn);
+      this.toast(
+        `Wave ${String(picture.wave)}: your bases send their units`,
+        this.options.scene.match.seat,
+        now,
+      );
+    }
+  }
+
   private updateStatus(picture: Picture, me: PlayerView | undefined): void {
     const text =
       me?.alive === false && picture.winner === null
@@ -443,6 +498,7 @@ export class Hud {
       base.role,
       base.level,
       base.tower > 0,
+      base.lane,
       this.affordable(spec.site, base, me),
     ]);
     if (signature === this.signature || this.pressing) {
@@ -632,7 +688,68 @@ export class Hud {
       }),
       roles,
       element("div", { className: "gg-actions" }, [upgrade, tower]),
+      this.lanes(spec, base),
     ];
+  }
+
+  private lanes(spec: Board.BaseSpec, base: BaseView): HTMLElement {
+    const layout = this.options.scene.match.layout;
+    const choice = (
+      label: string,
+      toward: number | null,
+      hint: string,
+    ): HTMLElement =>
+      element(
+        "button",
+        {
+          className: "gg-lane",
+          attributes: {
+            type: "button",
+            role: "radio",
+            "aria-checked": String(base.lane === toward),
+            title: hint,
+          },
+          on: {
+            click: () => {
+              this.order({ type: Command.Route, base: spec.id, toward });
+            },
+          },
+        },
+        [element("strong", { text: label })],
+      );
+    return element("div", { className: "gg-lanes" }, [
+      element("p", {
+        className: "gg-note",
+        text: "Send units at each wave: tap a lane here or an arrow on the map.",
+      }),
+      element(
+        "div",
+        {
+          className: "gg-lane-row",
+          attributes: { role: "radiogroup", "aria-label": "Send units" },
+        },
+        [
+          choice("Auto", null, "Nearest base you don't own"),
+          ...(layout.neighbors[spec.id] ?? []).flatMap((toward) => {
+            const other = layout.bases[toward];
+            if (other === undefined) {
+              return [];
+            }
+            const angle = Math.atan2(
+              (other.y - spec.y) * DEPTH,
+              other.x - spec.x,
+            );
+            return [
+              choice(
+                `${arrow(angle)} ${SITE_NAME[other.site]}`,
+                toward,
+                `Send units toward the ${SITE_NAME[other.site].toLowerCase()}`,
+              ),
+            ];
+          }),
+        ],
+      ),
+    ]);
   }
 
   private action(

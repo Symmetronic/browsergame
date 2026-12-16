@@ -30,6 +30,7 @@ interface Temper {
   readonly towers: boolean;
   readonly research: boolean;
   readonly level: number;
+  readonly lanes: boolean;
 }
 
 const TEMPER: Readonly<Record<Difficulty, Temper>> = {
@@ -39,6 +40,7 @@ const TEMPER: Readonly<Record<Difficulty, Temper>> = {
     towers: false,
     research: false,
     level: 2,
+    lanes: false,
   },
   [Difficulty.Normal]: {
     pause: 2,
@@ -46,6 +48,7 @@ const TEMPER: Readonly<Record<Difficulty, Temper>> = {
     towers: false,
     research: true,
     level: 4,
+    lanes: false,
   },
   [Difficulty.Hard]: {
     pause: 0.8,
@@ -53,6 +56,7 @@ const TEMPER: Readonly<Record<Difficulty, Temper>> = {
     towers: true,
     research: true,
     level: 5,
+    lanes: true,
   },
 };
 
@@ -63,6 +67,7 @@ const SENSE = {
   threat: 400,
   towerThreat: 6,
   mixChance: 0.3,
+  guard: 120,
 };
 
 export class Bot {
@@ -112,6 +117,12 @@ export class Bot {
         (temper.smart || this.random.chance(SENSE.mixChance))
       ) {
         orders.push({ type: Command.SetRole, base: base.id, role });
+      }
+      if (temper.lanes) {
+        const toward = this.lane(world, base);
+        if (toward !== base.lane) {
+          orders.push({ type: Command.Route, base: base.id, toward });
+        }
       }
     }
     const upgradable = owned
@@ -188,6 +199,28 @@ export class Bot {
     return common === null || most < SENSE.evidence
       ? base.role
       : counteredBy(common);
+  }
+
+  private lane(world: World, base: Base): number | null {
+    let best: number | null = null;
+    let fewest = Number.POSITIVE_INFINITY;
+    for (const id of world.layout.neighbors[base.id] ?? []) {
+      const other = world.bases[id];
+      if (other === undefined || other.team === base.team) {
+        continue;
+      }
+      const guards = world.units.filter(
+        (unit) =>
+          unit.team === other.team &&
+          Math.hypot(unit.x - other.spec.x, unit.y - other.spec.y) <
+            SENSE.guard,
+      ).length;
+      if (guards < fewest) {
+        fewest = guards;
+        best = id;
+      }
+    }
+    return best;
   }
 
   private threat(world: World, base: Base): number {

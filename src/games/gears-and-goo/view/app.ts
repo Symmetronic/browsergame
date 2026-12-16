@@ -203,10 +203,21 @@ class Battle {
 
   private tap(event: PointerEvent): void {
     const rect = this.canvas.getBoundingClientRect();
-    const base = this.scene.pick(
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-    );
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const selected = this.scene.selected;
+    const lane = this.scene.pickLane(x, y);
+    if (selected !== null && lane !== undefined) {
+      const current = this.scene.picture?.bases[selected]?.lane ?? null;
+      this.session.order({
+        type: Command.Route,
+        base: selected,
+        toward: current === lane ? null : lane,
+      });
+      this.sound.play(Cue.Click);
+      return;
+    }
+    const base = this.scene.pick(x, y);
     this.scene.selected = base === this.scene.selected ? null : base;
     if (base !== null) {
       this.sound.play(Cue.Click);

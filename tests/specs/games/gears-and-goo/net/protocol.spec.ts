@@ -53,6 +53,8 @@ describe("gears-and-goo protocol", () => {
       { type: Command.Upgrade, base: 0 },
       { type: Command.Tower, base: 1 + 1 + 1 },
       { type: Command.Research, card: Card.HiveMind },
+      { type: Command.Route, base: 1 + 1, toward: 1 },
+      { type: Command.Route, base: 1, toward: null },
     ];
     for (const order of orders) {
       assert.deepEqual(decode(encode({ type: Topic.Order, order })), {
@@ -70,6 +72,12 @@ describe("gears-and-goo protocol", () => {
       style: Style.Gears,
     });
     world.players[0]?.learn(Card.PlatedHulls);
+    const home = world.bases.findIndex((base) => base.owner === 0);
+    world.perform(0, {
+      type: Command.Route,
+      base: home,
+      toward: world.layout.neighbors[home]?.[0] ?? null,
+    });
     for (let step = 0; step < STEPS; step += 1) {
       world.step();
     }
@@ -79,6 +87,8 @@ describe("gears-and-goo protocol", () => {
     const copy = message.picture;
     assert.equal(copy.tick, picture.tick);
     assert.equal(copy.winner, picture.winner);
+    assert.equal(copy.wave, picture.wave);
+    assert.equal(copy.waveIn, picture.waveIn);
     assert.deepEqual(copy.players, picture.players);
     assert.equal(copy.units.length, picture.units.length);
     for (const [index, unit] of picture.units.entries()) {
@@ -100,6 +110,7 @@ describe("gears-and-goo protocol", () => {
       assert.equal(other.role, base.role);
       assert.equal(other.level, base.level);
       assert.equal(other.tower > 0, base.tower > 0);
+      assert.equal(other.lane, base.lane);
     }
   });
 });

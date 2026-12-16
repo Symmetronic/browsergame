@@ -14,6 +14,7 @@ export enum Cue {
   Victory = "victory",
   Defeat = "defeat",
   Alarm = "alarm",
+  Horn = "horn",
 }
 
 interface Tone {
@@ -49,6 +50,7 @@ const SPACING: Readonly<Record<Cue, number>> = {
   [Cue.Victory]: 1,
   [Cue.Defeat]: 1,
   [Cue.Alarm]: 2,
+  [Cue.Horn]: 2,
 };
 
 const MASTER = 0.5;
@@ -249,6 +251,24 @@ export class Sound {
       }
       case Cue.Defeat: {
         this.chord({ notes: CHORDS.defeat, step: 0.22, gain: 0.14 });
+        return;
+      }
+      case Cue.Horn: {
+        this.tone({
+          wave: "sawtooth",
+          from: 196,
+          to: 220,
+          duration: 0.5,
+          gain: 0.07,
+        });
+        this.tone({
+          wave: "sawtooth",
+          from: 294,
+          to: 330,
+          duration: 0.7,
+          gain: 0.06,
+          delay: 0.25,
+        });
         return;
       }
       case Cue.Alarm: {

@@ -119,6 +119,31 @@ const MARK = {
   labelSize: 12,
 } as const;
 const SOUND = { range: 1.2, near: 0.35 } as const;
+const LANE = {
+  share: 0.45,
+  reach: 170,
+  pick: 30,
+  flow: 40,
+  gap: 46,
+  start: 70,
+  size: 9,
+  width: 4,
+  alpha: 0.85,
+  autoAlpha: 0.3,
+  handle: 20,
+  ring: 3,
+  tip: 11,
+  wing: 0.8,
+} as const;
+
+export interface LaneHandle {
+  readonly toward: number;
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+  readonly chosen: boolean;
+}
+
 const HOME = {
   loud: 20,
   speed: 3,
@@ -367,6 +392,7 @@ export class Scene {
     const size = this.match.layout.size;
     ctx.drawImage(this.ground, 0, 0, size, size * DEPTH);
     this.effects.drawGround(this.painter);
+    this.drawLanes();
     this.place(now);
     this.drawMarks();
     this.drawShadows();
@@ -890,6 +916,136 @@ export class Scene {
           MARK.barHeight + 1,
         );
       }
+    }
+  }
+
+  public laneHandles(): readonly LaneHandle[] {
+    const picture = this.current;
+    const id = this.selected;
+    const spec = id === null ? undefined : this.match.layout.bases[id];
+    const base = id === null ? undefined : picture?.bases[id];
+    if (spec === undefined || base?.owner !== this.match.seat) {
+      return [];
+    }
+    return (this.match.layout.neighbors[spec.id] ?? []).flatMap((toward) => {
+      const other = this.match.layout.bases[toward];
+      if (other === undefined) {
+        return [];
+      }
+      const length = Math.hypot(other.x - spec.x, other.y - spec.y) || 1;
+      const reach = Math.min(length * LANE.share, LANE.reach);
+      return [
+        {
+          toward,
+          x: spec.x + ((other.x - spec.x) / length) * reach,
+          y: spec.y + ((other.y - spec.y) / length) * reach,
+          angle: Math.atan2((other.y - spec.y) * DEPTH, other.x - spec.x),
+          chosen: base.lane === toward,
+        },
+      ];
+    });
+  }
+
+  public pickLane(screenX: number, screenY: number): number | undefined {
+    for (const handle of this.laneHandles()) {
+      const at = this.toScreen(handle.x, handle.y);
+      if (Math.hypot(at.x - screenX, at.y - screenY) < LANE.pick) {
+        return handle.toward;
+      }
+    }
+    return undefined;
+  }
+
+  public autoGoal(id: number): number | null {
+    const picture = this.current;
+    const team = this.team(picture?.bases[id]?.owner ?? NEUTRAL);
+    if (picture === null) {
+      return null;
+    }
+    return Board.nextHop(
+      this.match.layout,
+      id,
+      (other) => this.team(picture.bases[other]?.owner ?? NEUTRAL) !== team,
+    );
+  }
+
+  private drawLanes(): void {
+    const picture = this.current;
+    if (picture === null) {
+      return;
+    }
+    const ctx = this.painter.ctx;
+    const flow = (this.painter.time * LANE.flow) % LANE.gap;
+    for (const [id, base] of picture.bases.entries()) {
+      if (base.owner !== this.match.seat || base.style === null) {
+        continue;
+      }
+      const spec = this.match.layout.bases[id];
+      const toward = base.lane ?? this.autoGoal(id);
+      const other =
+        toward === null ? undefined : this.match.layout.bases[toward];
+      if (spec === undefined || other === undefined) {
+        continue;
+      }
+      const ax = spec.x;
+      const ay = spec.y * DEPTH;
+      const bx = other.x;
+      const by = other.y * DEPTH;
+      const length = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / length;
+      const uy = (by - ay) / length;
+      ctx.save();
+      ctx.globalAlpha = base.lane === null ? LANE.autoAlpha : LANE.alpha;
+      ctx.strokeStyle = tint(base.owner).light;
+      ctx.lineWidth = LANE.width;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (
+        let along = LANE.start + flow;
+        along < length - LANE.start;
+        along += LANE.gap
+      ) {
+        const x = ax + ux * along;
+        const y = ay + uy * along;
+        ctx.beginPath();
+        ctx.moveTo(
+          x - ux * LANE.size - uy * LANE.size,
+          y - uy * LANE.size + ux * LANE.size,
+        );
+        ctx.lineTo(x, y);
+        ctx.lineTo(
+          x - ux * LANE.size + uy * LANE.size,
+          y - uy * LANE.size - ux * LANE.size,
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (const handle of this.laneHandles()) {
+      const x = handle.x;
+      const y = handle.y * DEPTH;
+      const grow = 1 / Math.max(HOME.minScale, this.camera.zoom);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(grow, grow);
+      ctx.fillStyle = handle.chosen
+        ? tint(this.match.seat).main
+        : "rgba(20,16,12,0.85)";
+      ctx.strokeStyle = handle.chosen ? "#fff6e0" : tint(this.match.seat).light;
+      ctx.lineWidth = LANE.ring;
+      ctx.beginPath();
+      ctx.arc(0, 0, LANE.handle, 0, Math.PI + Math.PI);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(handle.angle);
+      ctx.fillStyle = "#fff6e0";
+      ctx.beginPath();
+      ctx.moveTo(LANE.tip, 0);
+      ctx.lineTo(-LANE.tip / (1 + 1), -LANE.tip * LANE.wing);
+      ctx.lineTo(-LANE.tip / (1 + 1), LANE.tip * LANE.wing);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
   }
 
