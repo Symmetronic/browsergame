@@ -3,7 +3,7 @@ import * as Round from "#/src/games/fuse-blobs/game/round.ts";
 import * as Host from "#/src/games/fuse-blobs/session/host.ts";
 import type * as Session from "#/src/games/fuse-blobs/session/session.ts";
 import * as Moments from "#/src/games/fuse-blobs/view/moments.ts";
-import { createTable } from "#/tests/utils/game-network.ts";
+import { createGameNetwork } from "#/tests/utils/game-network.ts";
 import { ManualClock } from "#/tests/utils/network.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -30,9 +30,9 @@ interface Recording {
 
 function record(): Recording {
   const clock = new ManualClock();
-  const net = createTable([{ slot: 0, name: "Me" }], 0);
+  const network = createGameNetwork([{ slot: 0, name: "Me" }], 0);
   const session = Host.create({
-    net: net.net(0),
+    net: network.net(0),
     clock: clock.now,
     seed: SEED,
   });

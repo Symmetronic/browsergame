@@ -5,7 +5,7 @@ type Net = Pick<
   "players" | "me" | "host" | "channels" | "onLeave" | "latency"
 >;
 
-export interface Table {
+export interface GameNetwork {
   readonly net: (slot: number) => Net;
   readonly flush: () => void;
   readonly bytesTo: (slot: number) => number;
@@ -18,10 +18,10 @@ interface Endpoint {
   readonly connect: (other: Endpoint) => void;
 }
 
-export function createTable(
+export function createGameNetwork(
   players: readonly Game.Player[],
   host: number,
-): Table {
+): GameNetwork {
   const inFlight: (() => void)[] = [];
   const received = new Map<number, number>();
   const gone = new Set<number>();

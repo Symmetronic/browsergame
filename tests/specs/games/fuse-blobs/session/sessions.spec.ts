@@ -6,7 +6,10 @@ import * as Guest from "#/src/games/fuse-blobs/session/guest.ts";
 import * as Host from "#/src/games/fuse-blobs/session/host.ts";
 import * as Session from "#/src/games/fuse-blobs/session/session.ts";
 import * as Setup from "#/src/games/fuse-blobs/session/setup.ts";
-import { createTable, type Table as Net } from "#/tests/utils/game-network.ts";
+import {
+  createGameNetwork,
+  type GameNetwork,
+} from "#/tests/utils/game-network.ts";
 import { ManualClock } from "#/tests/utils/network.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -35,7 +38,7 @@ const FIRST_BOT = 2;
 
 interface Table {
   readonly clock: ManualClock;
-  readonly net: Net;
+  readonly network: GameNetwork;
   readonly host: Session.Session;
   readonly guest: Session.Session;
   readonly run: (milliseconds: number) => void;
@@ -43,7 +46,7 @@ interface Table {
 
 function table(): Table {
   const clock = new ManualClock();
-  const net = createTable(
+  const network = createGameNetwork(
     [
       { slot: HOST, name: "Host" },
       { slot: GUEST, name: "Mika" },
@@ -51,21 +54,21 @@ function table(): Table {
     HOST,
   );
   const host = Host.create({
-    net: net.net(HOST),
+    net: network.net(HOST),
     clock: clock.now,
     seed: SEED,
   });
-  const guest = Guest.create({ net: net.net(GUEST), clock: clock.now });
+  const guest = Guest.create({ net: network.net(GUEST), clock: clock.now });
   function run(milliseconds: number): void {
     for (let elapsed = 0; elapsed < milliseconds; elapsed += FRAME_MS) {
       const now = clock.advance(FRAME_MS);
       host.advance(now);
       guest.advance(now);
-      net.flush();
+      network.flush();
     }
   }
   run(FRAME_MS);
-  return { clock, net, host, guest, run };
+  return { clock, network, host, guest, run };
 }
 
 function controls(session: Session.Session): Session.HostControls {
@@ -105,9 +108,9 @@ function untilPlaying(game: Table): void {
 describe("setup", () => {
   it("seats a lone player with three bots and starts a match on request", () => {
     const clock = new ManualClock();
-    const net = createTable([{ slot: HOST, name: "Solo" }], HOST);
+    const network = createGameNetwork([{ slot: HOST, name: "Solo" }], HOST);
     const session = Host.create({
-      net: net.net(HOST),
+      net: network.net(HOST),
       clock: clock.now,
       seed: SEED,
     });
@@ -216,11 +219,12 @@ describe("match", () => {
     }
     controls(game.host).start();
     untilPlaying(game);
-    const before = game.net.bytesTo(GUEST);
+    const before = game.network.bytesTo(GUEST);
 
     game.run(ONE_SECOND);
 
-    const kilobytes = (game.net.bytesTo(GUEST) - before) / BYTES_PER_KILOBYTE;
+    const kilobytes =
+      (game.network.bytesTo(GUEST) - before) / BYTES_PER_KILOBYTE;
     assert.ok(
       kilobytes < MAX_KILOBYTES_PER_SECOND,
       `${kilobytes.toFixed(1)} KB/s`,
@@ -232,7 +236,7 @@ describe("match", () => {
     controls(game.host).start();
     game.run(ONE_SECOND);
 
-    game.net.leave(GUEST);
+    game.network.leave(GUEST);
     game.run(ONE_SECOND);
 
     assert.equal(
@@ -241,10 +245,10 @@ describe("match", () => {
     );
   });
 
-  it("frees the seat of a guest who leaves during the setup", () => {
+  it("frees the slot of a guest who leaves during the setup", () => {
     const game = table();
 
-    game.net.leave(GUEST);
+    game.network.leave(GUEST);
     game.run(ONE_SECOND);
 
     assert.equal(Setup.participant(game.host.setup(), GUEST), null);

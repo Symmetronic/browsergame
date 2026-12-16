@@ -17,8 +17,8 @@ function joined(state: Lobby.State, name: string): Lobby.State {
 
 function full(): Lobby.State {
   let state = Lobby.create(GAME);
-  for (let seat = 0; seat < Game.MAX_PLAYERS; seat++) {
-    state = joined(state, `P${String(seat)}`);
+  for (let slot = 0; slot < Game.MAX_PLAYERS; slot++) {
+    state = joined(state, `P${String(slot)}`);
   }
   return state;
 }
@@ -35,7 +35,7 @@ describe("lobby", () => {
     assert.equal(again?.slot, 1);
   });
 
-  it("seats no more than eight players", () => {
+  it("gives no more than eight players a slot", () => {
     assert.ok(Lobby.isFull(full()));
     assert.equal(Lobby.join(full(), "Late"), null);
   });

@@ -17,16 +17,16 @@ export interface Options {
 const ROOM_ATTEMPTS = 3;
 
 class Remote {
-  private seat: number | null = null;
+  private assigned: number | null = null;
 
   public constructor(public readonly connection: Connection.Connection) {}
 
   public get slot(): number | null {
-    return this.seat;
+    return this.assigned;
   }
 
-  public seatAt(slot: number): void {
-    this.seat = slot;
+  public assign(slot: number): void {
+    this.assigned = slot;
   }
 }
 
@@ -251,7 +251,7 @@ class Host implements Session.Session {
       this.refuse(remote, Protocol.ByeReason.Full);
       return;
     }
-    remote.seatAt(joined.slot);
+    remote.assign(joined.slot);
     remote.connection.sendControl({ type: "welcome", slot: joined.slot });
     this.change(joined.state);
   }

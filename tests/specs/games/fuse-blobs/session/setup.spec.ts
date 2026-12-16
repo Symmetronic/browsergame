@@ -67,7 +67,7 @@ describe("setup", () => {
     assert.notEqual(Setup.participant(Setup.removeBot(state, ANA), ANA), null);
   });
 
-  it("hands a person's seat to a bot and back out again", () => {
+  it("hands a person's slot to a bot and back out again", () => {
     const state = alone();
 
     const botted = Setup.replaceWithBot(state, ANA);

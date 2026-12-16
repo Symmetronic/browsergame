@@ -125,7 +125,7 @@ function inbox(channel: Game.Channel): number[] {
 }
 
 describe("local lobby", () => {
-  it("seats the player alone and starts the picked game without a room", () => {
+  it("gives a lone player a slot and starts the picked game without a room", () => {
     let opened = false;
     const host = Host.create({
       name: "Solo",
@@ -167,7 +167,7 @@ describe("local lobby", () => {
 });
 
 describe("online lobby", () => {
-  it("seats joining guests and shows everyone the same lobby", async () => {
+  it("gives joining guests a slot and shows everyone the same lobby", async () => {
     const game = await table();
 
     const guest = game.join("Mika");
@@ -331,9 +331,9 @@ describe("online lobby", () => {
     assert.ok(game.roomClosed());
   });
 
-  it("turns away a guest when all eight seats are taken", async () => {
+  it("turns away a guest when all eight slots are taken", async () => {
     const game = await table();
-    for (let seat = 1; seat < Game.MAX_PLAYERS; seat++) {
+    for (let slot = 1; slot < Game.MAX_PLAYERS; slot++) {
       game.join();
     }
     const late = game.join("Late");
