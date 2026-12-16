@@ -17,6 +17,17 @@
     15px/1.45 system-ui,
     sans-serif;
   color-scheme: dark;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+.gears-and-goo .gg-screen,
+.gears-and-goo .gg-panel,
+.gears-and-goo .gg-research-box {
+  touch-action: pan-y;
 }
 
 .gears-and-goo *,
@@ -408,39 +419,6 @@
   color: var(--gg-goo);
 }
 
-.gears-and-goo .gg-radial {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-.gears-and-goo .gg-radial-center {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  background: var(--gg-panel);
-}
-
-.gears-and-goo .gg-radial-item {
-  position: absolute;
-  width: 92px;
-  min-height: 56px;
-  padding: 6px;
-  align-items: center;
-  text-align: center;
-  font-size: 13px;
-  background: var(--gg-panel);
-  transform: translate(calc(-50% + var(--gg-x)), calc(-50% + var(--gg-y)));
-}
-
-.gears-and-goo .gg-radial-item span,
-.gears-and-goo .gg-radial-item small {
-  font-size: 11px;
-}
-
-.gears-and-goo .gg-radial-item.gg-role small {
-  display: none;
-}
-
 .gears-and-goo .gg-icon {
   min-width: 44px;
   padding: 0 10px;
@@ -473,14 +451,50 @@
   }
 }
 
-.gears-and-goo .gg-minimap {
+.gears-and-goo .gg-minibox {
   position: absolute;
   left: 8px;
   bottom: 8px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.gears-and-goo .gg-minimap {
+  display: block;
   border: 1px solid var(--gg-line);
   border-radius: 10px;
   cursor: crosshair;
-  touch-action: none;
+}
+
+.gears-and-goo .gg-minibox.gg-collapsed .gg-minimap {
+  display: none;
+}
+
+.gears-and-goo .gg-mini-toggle {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--gg-line);
+  border-radius: 8px;
+  background: var(--gg-panel);
+  cursor: pointer;
+}
+
+.gears-and-goo .gg-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gears-and-goo .gg-zoom .gg-button {
+  background: var(--gg-panel);
+}
+
+.gears-and-goo .gg-sheet-open .gg-zoom {
+  right: 318px;
 }
 
 .gears-and-goo .gg-overlay {
@@ -588,15 +602,30 @@
 
   .gears-and-goo .gg-panel {
     top: auto;
-    left: 8px;
-    right: 8px;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
     width: auto;
-    max-height: 45%;
+    max-height: 52%;
+    padding: 10px 12px;
+    gap: 8px;
   }
 
-  .gears-and-goo .gg-minimap {
-    width: 120px !important;
-    height: auto !important;
+  .gears-and-goo .gg-panel h2 {
+    font-size: 17px;
+  }
+
+  .gears-and-goo .gg-sheet-open .gg-minibox,
+  .gears-and-goo .gg-sheet-open .gg-zoom {
+    display: none;
+  }
+
+  .gears-and-goo .gg-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .gears-and-goo .gg-styles {
+    grid-template-columns: 1fr 1fr;
   }
 }
 

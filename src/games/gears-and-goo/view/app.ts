@@ -52,7 +52,7 @@ class Battle {
   private readonly keyHandler: (event: KeyboardEvent) => void;
 
   public constructor(
-    private readonly lineup: Lineup,
+    lineup: Lineup,
     private readonly seat: number,
     private readonly session: Session,
     private readonly sound: Sound,
@@ -115,6 +115,7 @@ class Battle {
   public dispose(): void {
     cancelAnimationFrame(this.frameId);
     globalThis.removeEventListener("keydown", this.keyHandler);
+    this.hud.dispose();
     this.scene.dispose();
     this.node.remove();
   }
@@ -269,7 +270,11 @@ class Battle {
         return;
       }
       case "h": {
-        this.scene.focus(this.lineup.entrants.length > 0 ? this.home() : 0);
+        this.scene.home();
+        return;
+      }
+      case "f": {
+        this.scene.fit();
         return;
       }
       case "Escape": {
@@ -292,13 +297,25 @@ class Battle {
       this.session.order({ type: Command.Tower, base: selected });
     }
   }
+}
 
-  private home(): number {
-    return (
-      this.scene.match.layout.bases.find((base) => base.seat === this.seat)
-        ?.id ?? 0
-    );
-  }
+function blockBrowserZoom(root: HTMLElement): () => void {
+  const stop = (event: Event): void => {
+    event.preventDefault();
+  };
+  const pinch = (event: TouchEvent): void => {
+    if (event.touches.length > 1) {
+      event.preventDefault();
+    }
+  };
+  root.addEventListener("dblclick", stop);
+  root.addEventListener("touchmove", pinch, { passive: false });
+  document.addEventListener("gesturestart", stop);
+  document.addEventListener("gesturechange", stop);
+  return () => {
+    document.removeEventListener("gesturestart", stop);
+    document.removeEventListener("gesturechange", stop);
+  };
 }
 
 export function start(context: Game.Context): Game.Running {
@@ -306,6 +323,7 @@ export function start(context: Game.Context): Game.Running {
     element("style", { text: style }),
   ]);
   context.root.append(root);
+  const unblockZoom = blockBrowserZoom(root);
   const sound = new Sound();
   const screen = element("div", { className: "gg-screen" });
   root.append(screen);
@@ -583,6 +601,7 @@ export function start(context: Game.Context): Game.Running {
       battle?.dispose();
       session.dispose();
       sound.dispose();
+      unblockZoom();
       root.remove();
     },
   };

@@ -69,6 +69,7 @@ const VIEW = {
   startZoom: 0.8,
   margin: 80,
   wheel: 0.0015,
+  fitMargin: 0.92,
 } as const;
 const GROUND = {
   scale: 0.5,
@@ -118,6 +119,20 @@ const MARK = {
   labelSize: 12,
 } as const;
 const SOUND = { range: 1.2, near: 0.35 } as const;
+const HOME = {
+  loud: 20,
+  speed: 3,
+  bounce: 10,
+  lift: 120,
+  minScale: 0.6,
+  arrow: 14,
+  stroke: 3,
+  text: 18,
+  gap: 8,
+  glow: 70,
+  glowY: -20,
+  glowAlpha: 0.5,
+} as const;
 const BASE_PICK = 80;
 const MILLISECONDS = 1000;
 const SITE_LABEL: Readonly<Record<Board.Site, string>> = {
@@ -225,7 +240,7 @@ export class Scene {
   public zoomAt(factor: number, screenX: number, screenY: number): void {
     const before = this.toWorld(screenX, screenY);
     this.camera.zoom = Math.max(
-      VIEW.minZoom,
+      this.minZoom(),
       Math.min(VIEW.maxZoom, this.camera.zoom * factor),
     );
     const after = this.toWorld(screenX, screenY);
@@ -236,6 +251,39 @@ export class Scene {
 
   public wheelFactor(delta: number): number {
     return Math.exp(-delta * VIEW.wheel);
+  }
+
+  public fit(): void {
+    this.camera.zoom = this.minZoom();
+    this.lookAt(
+      this.match.layout.size / (1 + 1),
+      this.match.layout.size / (1 + 1),
+    );
+  }
+
+  public home(): void {
+    const home = this.match.layout.bases.find(
+      (base) => base.seat === this.match.seat,
+    );
+    if (home !== undefined) {
+      this.focus(home.id);
+    }
+  }
+
+  public lookAt(x: number, y: number): void {
+    this.camera.x = x;
+    this.camera.y = y;
+    this.clamp();
+  }
+
+  private minZoom(): number {
+    const size = this.match.layout.size;
+    const span = Math.max(this.width, this.height);
+    const fit = Math.min(
+      (this.width * VIEW.span) / (size * span),
+      (this.height * VIEW.span) / (size * DEPTH * span),
+    );
+    return Math.min(VIEW.minZoom, fit * VIEW.fitMargin);
   }
 
   public focus(base: number): void {
@@ -327,6 +375,7 @@ export class Scene {
     this.effects.drawAir(this.painter);
     this.effects.drawLight(this.painter);
     this.drawLabels();
+    this.drawHome();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
@@ -844,8 +893,66 @@ export class Scene {
     }
   }
 
+  private drawHome(): void {
+    const picture = this.current;
+    const spec = this.match.layout.bases.find(
+      (base) => base.seat === this.match.seat,
+    );
+    if (
+      picture === null ||
+      spec === undefined ||
+      picture.bases[spec.id]?.owner !== this.match.seat
+    ) {
+      return;
+    }
+    const ctx = this.painter.ctx;
+    const time = this.painter.time;
+    const strong = time < HOME.loud;
+    const bounce = Math.abs(Math.sin(time * HOME.speed)) * HOME.bounce;
+    const x = spec.x;
+    const y = spec.y * DEPTH - HOME.lift - bounce;
+    const color = tint(this.match.seat);
+    ctx.save();
+    ctx.translate(x, y);
+    const grow = 1 / Math.max(HOME.minScale, this.camera.zoom);
+    ctx.scale(grow, grow);
+    if (strong) {
+      this.painter.light({
+        x: 0,
+        y: HOME.glowY,
+        r: HOME.glow,
+        color: color.glow,
+        alpha: HOME.glowAlpha,
+      });
+    }
+    ctx.fillStyle = color.main;
+    ctx.strokeStyle = "#1a140e";
+    ctx.lineWidth = HOME.stroke;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-HOME.arrow, -HOME.arrow);
+    ctx.lineTo(-HOME.arrow / (1 + 1), -HOME.arrow);
+    ctx.lineTo(-HOME.arrow / (1 + 1), -HOME.arrow - HOME.arrow);
+    ctx.lineTo(HOME.arrow / (1 + 1), -HOME.arrow - HOME.arrow);
+    ctx.lineTo(HOME.arrow / (1 + 1), -HOME.arrow);
+    ctx.lineTo(HOME.arrow, -HOME.arrow);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.font = `800 ${String(HOME.text)}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.lineWidth = HOME.stroke + HOME.stroke;
+    ctx.strokeText("YOU", 0, -HOME.arrow - HOME.arrow - HOME.gap);
+    ctx.fillStyle = "#fff6e0";
+    ctx.fillText("YOU", 0, -HOME.arrow - HOME.arrow - HOME.gap);
+    ctx.restore();
+  }
+
   private label(spec: Board.BaseSpec, base: BaseView): string {
-    const site = SITE_LABEL[spec.site];
+    const site =
+      spec.seat === this.match.seat && base.owner === this.match.seat
+        ? "Your HQ"
+        : SITE_LABEL[spec.site];
     if (base.style === null) {
       return site === "" ? "Base" : site;
     }

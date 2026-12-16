@@ -1,6 +1,7 @@
 import * as Board from "#/src/games/gears-and-goo/game/map.ts";
 import {
   CARDS,
+  Card,
   ECONOMY,
   KINDS,
   RESEARCH,
@@ -14,7 +15,6 @@ import {
   tierDone,
   towerCost,
   upgradeCost,
-  type Card,
 } from "#/src/games/gears-and-goo/game/rules.ts";
 import {
   Command,
@@ -43,7 +43,7 @@ const ROLE_NAME: Readonly<Record<Role, string>> = {
   [Role.Shooter]: "Shooter",
   [Role.Tank]: "Tank",
 };
-const SITE_NAME: Readonly<Record<Board.Site, string>> = {
+export const SITE_NAME: Readonly<Record<Board.Site, string>> = {
   [Board.Site.Hq]: "Headquarters",
   [Board.Site.Outpost]: "Outpost",
   [Board.Site.Inner]: "Inner base",
@@ -58,14 +58,10 @@ const STYLE_TEXT: Readonly<
   },
   [Style.Goo]: {
     name: "Goo",
-    text: "Slime beetles: fast, cheap swarms that burst into goolings. Strong early.",
+    text: "Slime beetles: fast, cheap swarms that capture quickly. Strong early.",
   },
 };
 const LAYOUT = {
-  phone: "(max-width: 760px)",
-  radial: 112,
-  radialItem: 40,
-  topBar: 56,
   arrowInset: 34,
   arrows: 3,
   toastSeconds: 3.5,
@@ -75,10 +71,12 @@ const LAYOUT = {
   minimapBase: 3,
   minimapHq: 5,
   minimapUnit: 1.5,
+  phoneMinimap: 120,
+  phone: "(max-width: 760px)",
 } as const;
 const MILLISECONDS = 1000;
 const DECIMALS = 10;
-const PERCENT = 100;
+const ZOOM_STEP = 1.3;
 
 interface Toast {
   readonly node: HTMLElement;
@@ -97,38 +95,102 @@ function button(
   label: string,
   onClick: () => void,
   className = "gg-button",
+  aria?: string,
 ): HTMLButtonElement {
   return element("button", {
     className,
     text: label,
-    attributes: { type: "button" },
+    attributes: {
+      type: "button",
+      ...(aria === undefined ? {} : { "aria-label": aria, title: aria }),
+    },
     on: { click: onClick },
   });
+}
+
+function stat(label: string): {
+  readonly node: HTMLElement;
+  readonly value: HTMLElement;
+  readonly extra: HTMLElement;
+} {
+  const value = element("strong");
+  const extra = element("small", { className: "gg-rate" });
+  return {
+    node: element("div", { className: "gg-stat" }, [
+      element("span", { className: "gg-label", text: label }),
+      value,
+      extra,
+    ]),
+    value,
+    extra,
+  };
+}
+
+function setText(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) {
+    node.replaceChildren(text);
+  }
 }
 
 export class Hud {
   public readonly node: HTMLElement;
   private readonly top: HTMLElement;
+  private readonly ore = stat("Ore");
+  private readonly bases = stat("Bases");
+  private readonly units = stat("Units");
+  private readonly researchButton: HTMLButtonElement;
+  private readonly muteButton: HTMLButtonElement;
   private readonly panel: HTMLElement;
-  private readonly radial: HTMLElement;
   private readonly arrows: HTMLElement;
   private readonly toastBox: HTMLElement;
   private readonly research: HTMLElement;
   private readonly minimap: HTMLCanvasElement;
+  private readonly miniBox: HTMLElement;
+  private readonly miniToggle: HTMLButtonElement;
   private readonly status: HTMLElement;
   private toasts: Toast[] = [];
   private signature = "";
   private researchSignature = "";
-  private topSignature = "";
   private miniDragging = false;
+  private pressing = false;
+  private readonly lift = (): void => {
+    this.pressing = false;
+  };
 
   public constructor(private readonly options: HudOptions) {
-    this.top = element("header", { className: "gg-top" });
+    const scene = options.scene;
+    this.researchButton = button(
+      "Research",
+      () => {
+        this.toggleResearch();
+      },
+      "gg-button gg-primary",
+    );
+    this.muteButton = button(
+      "♪",
+      () => {
+        options.sound.unlock();
+        options.sound.toggle();
+      },
+      "gg-button gg-icon",
+      "Sound",
+    );
+    this.ore.node.classList.add("gg-ore");
+    this.ore.node.style.setProperty("--gg-accent", tint(scene.match.seat).main);
+    this.top = element("header", { className: "gg-top" }, [
+      this.ore.node,
+      this.bases.node,
+      this.units.node,
+      element("div", { className: "gg-spacer" }),
+      this.researchButton,
+      this.muteButton,
+      button("Leave", options.leave, "gg-button gg-leave-battle"),
+    ]);
     this.panel = element("aside", {
       className: "gg-panel",
       attributes: { "aria-live": "polite" },
     });
-    this.radial = element("div", { className: "gg-radial" });
+    this.panel.hidden = true;
     this.arrows = element("div", { className: "gg-arrows" });
     this.toastBox = element("div", {
       className: "gg-toasts",
@@ -143,6 +205,58 @@ export class Hud {
       className: "gg-minimap",
       attributes: { "aria-label": "Minimap" },
     });
+    this.miniToggle = button(
+      "▾",
+      () => {
+        this.miniBox.classList.toggle("gg-collapsed");
+        setText(
+          this.miniToggle,
+          this.miniBox.classList.contains("gg-collapsed") ? "▴" : "▾",
+        );
+      },
+      "gg-mini-toggle",
+      "Show or hide the minimap",
+    );
+    this.miniBox = element("div", { className: "gg-minibox" }, [
+      this.minimap,
+      this.miniToggle,
+    ]);
+    const centerX = (): number => this.node.clientWidth / (1 + 1);
+    const centerY = (): number => this.node.clientHeight / (1 + 1);
+    const zoom = element("div", { className: "gg-zoom" }, [
+      button(
+        "+",
+        () => {
+          scene.zoomAt(ZOOM_STEP, centerX(), centerY());
+        },
+        "gg-button gg-icon",
+        "Zoom in",
+      ),
+      button(
+        "−",
+        () => {
+          scene.zoomAt(1 / ZOOM_STEP, centerX(), centerY());
+        },
+        "gg-button gg-icon",
+        "Zoom out",
+      ),
+      button(
+        "⤢",
+        () => {
+          scene.fit();
+        },
+        "gg-button gg-icon",
+        "Show the whole map",
+      ),
+      button(
+        "⌂",
+        () => {
+          scene.home();
+        },
+        "gg-button gg-icon",
+        "Jump to your HQ",
+      ),
+    ]);
     this.research.hidden = true;
     this.status.hidden = true;
     this.node = element("div", { className: "gg-hud" }, [
@@ -150,11 +264,20 @@ export class Hud {
       this.status,
       this.toastBox,
       this.arrows,
+      this.miniBox,
+      zoom,
       this.panel,
-      this.radial,
-      this.minimap,
       this.research,
     ]);
+    this.node.addEventListener(
+      "pointerdown",
+      () => {
+        this.pressing = true;
+      },
+      { capture: true },
+    );
+    globalThis.addEventListener("pointerup", this.lift, { capture: true });
+    globalThis.addEventListener("pointercancel", this.lift, { capture: true });
     this.minimap.addEventListener("pointerdown", (event) => {
       this.miniDragging = true;
       this.minimap.setPointerCapture(event.pointerId);
@@ -170,6 +293,13 @@ export class Hud {
     });
   }
 
+  public dispose(): void {
+    globalThis.removeEventListener("pointerup", this.lift, { capture: true });
+    globalThis.removeEventListener("pointercancel", this.lift, {
+      capture: true,
+    });
+  }
+
   public get researchOpen(): boolean {
     return !this.research.hidden;
   }
@@ -177,6 +307,7 @@ export class Hud {
   public toggleResearch(open = this.research.hidden): void {
     this.research.hidden = !open;
     this.researchSignature = "";
+    setText(this.researchButton, open ? "Close research" : "Research");
     this.options.sound.play(Cue.Click);
   }
 
@@ -203,16 +334,23 @@ export class Hud {
         break;
       }
     }
+    this.toast(text, notice.by, now, () => {
+      this.options.scene.focus(notice.base);
+    });
+  }
+
+  public toast(
+    text: string,
+    owner: number,
+    now: number,
+    onClick: () => void = () => undefined,
+  ): void {
     const node = element("button", {
-      className: `gg-toast gg-toast-${notice.alert}`,
+      className: "gg-toast",
       text,
       attributes: { type: "button" },
-      style: { "--gg-accent": tint(notice.by).main },
-      on: {
-        click: () => {
-          this.options.scene.focus(notice.base);
-        },
-      },
+      style: { "--gg-accent": tint(owner).main },
+      on: { click: onClick },
     });
     this.toastBox.prepend(node);
     this.toasts.unshift({
@@ -243,7 +381,6 @@ export class Hud {
     this.updateTop(picture, me);
     this.updateStatus(picture, me);
     this.updatePanel(picture, me);
-    this.updateRadial(picture, me);
     this.updateArrows(picture);
     this.updateResearch(picture, me);
     this.drawMinimap(picture);
@@ -261,73 +398,19 @@ export class Hud {
     );
     const rate = income(owned.map((spec) => spec.income));
     const mine = this.myBases(picture).length;
-    const ore = me?.ore ?? 0;
-    const units = me?.units ?? 0;
-    const signature = [
-      ore,
-      Math.round(rate * DECIMALS),
-      mine,
-      units,
-      this.research.hidden,
-      this.options.sound.muted,
-    ].join("|");
-    if (signature === this.topSignature) {
-      return;
-    }
-    this.topSignature = signature;
-    clear(this.top);
-    const color = tint(seat).main;
-    this.top.append(
-      element(
-        "div",
-        { className: "gg-stat gg-ore", style: { "--gg-accent": color } },
-        [
-          element("span", { className: "gg-label", text: "Ore" }),
-          element("strong", { text: String(ore) }),
-          element("small", {
-            className: "gg-rate",
-            text: `+${(Math.round(rate * DECIMALS) / DECIMALS).toFixed(1)}/s`,
-          }),
-        ],
-      ),
-      element("div", { className: "gg-stat" }, [
-        element("span", { className: "gg-label", text: "Bases" }),
-        element("strong", { text: String(mine) }),
-      ]),
-      element("div", { className: "gg-stat" }, [
-        element("span", { className: "gg-label", text: "Units" }),
-        element("strong", {
-          text: `${String(units)}/${String(unitCap(mine))}`,
-        }),
-      ]),
-      element("div", { className: "gg-spacer" }),
-      button(
-        this.research.hidden ? "Research" : "Close research",
-        () => {
-          this.toggleResearch();
-        },
-        "gg-button gg-primary",
-      ),
-      element("button", {
-        className: "gg-button gg-icon",
-        text: this.options.sound.muted ? "♪̸" : "♪",
-        attributes: {
-          type: "button",
-          "aria-label": "Sound",
-          "aria-pressed": String(!this.options.sound.muted),
-        },
-        on: {
-          click: () => {
-            this.options.sound.unlock();
-            this.options.sound.muted = !this.options.sound.muted;
-            this.topSignature = "";
-          },
-        },
-      }),
-      button("Leave", () => {
-        this.options.leave();
-      }),
+    setText(this.ore.value, String(me?.ore ?? 0));
+    setText(
+      this.ore.extra,
+      `+${(Math.round(rate * DECIMALS) / DECIMALS).toFixed(1)}/s`,
     );
+    setText(this.bases.value, String(mine));
+    setText(
+      this.units.value,
+      `${String(me?.units ?? 0)}/${String(unitCap(mine))}`,
+    );
+    const muted = this.options.sound.muted;
+    setText(this.muteButton, muted ? "♪̸" : "♪");
+    this.muteButton.setAttribute("aria-pressed", String(!muted));
   }
 
   private updateStatus(picture: Picture, me: PlayerView | undefined): void {
@@ -341,32 +424,28 @@ export class Hud {
     }
   }
 
-  private phone(): boolean {
-    return globalThis.matchMedia(LAYOUT.phone).matches;
-  }
-
   private updatePanel(picture: Picture, me: PlayerView | undefined): void {
     const scene = this.options.scene;
     const id = scene.selected;
     const base = id === null ? undefined : picture.bases[id];
     const spec = id === null ? undefined : scene.match.layout.bases[id];
-    const show =
-      base !== undefined &&
-      spec !== undefined &&
-      !(this.phone() && base.owner === scene.match.seat);
+    const show = base !== undefined && spec !== undefined;
     this.panel.hidden = !show;
+    this.node.classList.toggle("gg-sheet-open", show);
     if (!show) {
       this.signature = "";
       return;
     }
-    const ore = me?.ore ?? 0;
     const signature = JSON.stringify([
       id,
-      base,
-      ore >= ECONOMY.specialize,
-      this.affordable(base, me),
+      base.owner,
+      base.style,
+      base.role,
+      base.level,
+      base.tower > 0,
+      this.affordable(spec.site, base, me),
     ]);
-    if (signature === this.signature) {
+    if (signature === this.signature || this.pressing) {
       return;
     }
     this.signature = signature;
@@ -378,13 +457,19 @@ export class Hud {
         : (this.options.names[base.owner] ?? "Unknown");
     this.panel.append(
       element("div", { className: "gg-panel-head" }, [
-        element("h2", { text: SITE_NAME[spec.site] }),
+        element("h2", {
+          text:
+            spec.seat === scene.match.seat && base.owner === scene.match.seat
+              ? "Your HQ"
+              : SITE_NAME[spec.site],
+        }),
         button(
           "×",
           () => {
             scene.selected = null;
           },
           "gg-close",
+          "Close",
         ),
       ]),
       element("p", {
@@ -396,17 +481,23 @@ export class Hud {
       this.panel.append(this.describe(base));
       return;
     }
-    for (const part of this.controls(spec.id, base, me)) {
+    for (const part of this.controls(spec, base, me)) {
       this.panel.append(part);
     }
   }
 
-  private affordable(base: BaseView, me: PlayerView | undefined): string {
+  private affordable(
+    site: Board.Site,
+    base: BaseView,
+    me: PlayerView | undefined,
+  ): string {
     const ore = me?.ore ?? 0;
     const cards = me?.cards ?? new Set<Card>();
     return [
+      ore >= ECONOMY.specialize,
       ore >= upgradeCost(base.level),
       ore >= towerCost(cards, base.style),
+      site,
     ].join("");
   }
 
@@ -416,7 +507,7 @@ export class Hud {
         className: "gg-note",
         text:
           base.owner === NEUTRAL
-            ? "Held by desert scrap. Capture it to claim its ore."
+            ? "Held by desert scrap. Send units here to capture it and claim its ore."
             : "Not specialized yet.",
       });
     }
@@ -434,29 +525,31 @@ export class Hud {
   }
 
   private controls(
-    id: number,
+    spec: Board.BaseSpec,
     base: BaseView,
     me: PlayerView | undefined,
   ): HTMLElement[] {
+    const id = spec.id;
     const ore = me?.ore ?? 0;
     const cards = me?.cards ?? new Set<Card>();
     if (base.style === null) {
       return [
         element("p", {
           className: "gg-note",
-          text: `Pick a style to start production (${String(ECONOMY.specialize)} ore). This choice is permanent until the base falls.`,
+          text: "Pick a style to start production. Units are free: ore only pays for the style, upgrades, towers and research. The choice lasts until the base falls.",
         }),
         element(
           "div",
           { className: "gg-styles" },
-          [Style.Gears, Style.Goo].map((style) =>
-            element(
+          [Style.Gears, Style.Goo].map((style) => {
+            const cost = ECONOMY.specialize;
+            return element(
               "button",
               {
                 className: `gg-style gg-style-${style}`,
                 attributes: {
                   type: "button",
-                  ...(ore < ECONOMY.specialize ? { disabled: "" } : {}),
+                  ...(ore < cost ? { disabled: "" } : {}),
                 },
                 on: {
                   click: () => {
@@ -467,9 +560,10 @@ export class Hud {
               [
                 element("strong", { text: STYLE_TEXT[style].name }),
                 element("span", { text: STYLE_TEXT[style].text }),
+                element("small", { text: `${String(cost)} ore` }),
               ],
-            ),
-          ),
+            );
+          }),
         ),
       ];
     }
@@ -525,7 +619,7 @@ export class Hud {
       base.tower > 0
         ? element("button", {
             className: "gg-action",
-            text: `Tower ${String(Math.round(base.tower * PERCENT))}%`,
+            text: "Tower built",
             attributes: { type: "button", disabled: "" },
           })
         : this.action("Build tower", cost, ore, () => {
@@ -534,7 +628,7 @@ export class Hud {
     return [
       element("p", {
         className: "gg-note",
-        text: `${STYLE_TEXT[style].name} · level ${String(base.level)}`,
+        text: `${STYLE_TEXT[style].name} · level ${String(base.level)} · builds units for free`,
       }),
       roles,
       element("div", { className: "gg-actions" }, [upgrade, tower]),
@@ -559,71 +653,6 @@ export class Hud {
         element("small", { text: `${String(cost)} ore` }),
       ],
     );
-  }
-
-  private updateRadial(picture: Picture, me: PlayerView | undefined): void {
-    const scene = this.options.scene;
-    const id = scene.selected;
-    const base = id === null ? undefined : picture.bases[id];
-    const spec = id === null ? undefined : scene.match.layout.bases[id];
-    const show =
-      base !== undefined &&
-      spec !== undefined &&
-      this.phone() &&
-      base.owner === scene.match.seat;
-    this.radial.hidden = !show;
-    if (!show) {
-      return;
-    }
-    const at = scene.toScreen(spec.x, spec.y);
-    const edge = LAYOUT.radial + LAYOUT.radialItem;
-    const x = Math.max(edge, Math.min(this.node.clientWidth - edge, at.x));
-    const y = Math.max(
-      edge + LAYOUT.topBar,
-      Math.min(this.node.clientHeight - edge, at.y),
-    );
-    this.radial.style.setProperty("left", `${String(Math.round(x))}px`);
-    this.radial.style.setProperty("top", `${String(Math.round(y))}px`);
-    const signature = JSON.stringify([
-      "radial",
-      id,
-      base,
-      this.affordable(base, me),
-      (me?.ore ?? 0) >= ECONOMY.specialize,
-    ]);
-    if (signature === this.radial.dataset["signature"]) {
-      return;
-    }
-    this.radial.dataset["signature"] = signature;
-    clear(this.radial);
-    const parts = this.controls(spec.id, base, me);
-    const buttons = parts.flatMap((part) =>
-      part instanceof HTMLButtonElement
-        ? [part]
-        : [...part.querySelectorAll("button")],
-    );
-    const close = button(
-      "×",
-      () => {
-        scene.selected = null;
-      },
-      "gg-close gg-radial-center",
-    );
-    this.radial.append(close);
-    for (const [index, node] of buttons.entries()) {
-      const angle =
-        -Math.PI / (1 + 1) + (index / buttons.length) * Math.PI * (1 + 1);
-      node.classList.add("gg-radial-item");
-      node.style.setProperty(
-        "--gg-x",
-        `${String(Math.round(Math.cos(angle) * LAYOUT.radial))}px`,
-      );
-      node.style.setProperty(
-        "--gg-y",
-        `${String(Math.round(Math.sin(angle) * LAYOUT.radial))}px`,
-      );
-      this.radial.append(node);
-    }
   }
 
   private updateArrows(picture: Picture): void {
@@ -692,7 +721,7 @@ export class Hud {
   }
 
   private updateResearch(picture: Picture, me: PlayerView | undefined): void {
-    if (this.research.hidden) {
+    if (this.research.hidden || this.pressing) {
       return;
     }
     const seat = this.options.scene.match.seat;
@@ -704,7 +733,7 @@ export class Hud {
       ).length;
     const signature = JSON.stringify([
       [...cards],
-      ore,
+      Object.values(Card).map((card) => ore >= researchCost(cards, card)),
       styled(Style.Gears),
       styled(Style.Goo),
     ]);
@@ -749,11 +778,12 @@ export class Hud {
               this.toggleResearch(false);
             },
             "gg-close",
+            "Close research",
           ),
         ]),
         element("p", {
           className: "gg-note",
-          text: "One card per tier. Goo research is cheap and early, Gears research is expensive but stronger. Your second tree costs 50% more.",
+          text: "One card per tier. Goo research is cheap and early, Gears research is expensive but much stronger late. Your second tree costs 50% more.",
         }),
         element("div", { className: "gg-trees" }, columns),
       ]),
@@ -804,10 +834,15 @@ export class Hud {
 
   private drawMinimap(picture: Picture): void {
     const canvas = this.minimap;
+    if (this.miniBox.classList.contains("gg-collapsed")) {
+      return;
+    }
     const scene = this.options.scene;
     const size = scene.match.layout.size;
-    const width = LAYOUT.minimap;
-    const height = Math.round(LAYOUT.minimap * DEPTH);
+    const width = globalThis.matchMedia(LAYOUT.phone).matches
+      ? LAYOUT.phoneMinimap
+      : LAYOUT.minimap;
+    const height = Math.round(width * DEPTH);
     const ratio = Math.min(1 + 1, globalThis.devicePixelRatio || 1);
     if (canvas.width !== width * ratio) {
       canvas.width = width * ratio;
@@ -867,6 +902,11 @@ export class Hud {
         ctx.lineWidth = 1 / s;
         ctx.stroke();
       }
+      if (spec.seat === scene.match.seat && base.owner === scene.match.seat) {
+        ctx.strokeStyle = "#fff6e0";
+        ctx.lineWidth = (1 + 1) / s;
+        ctx.stroke();
+      }
     }
     const topLeft = scene.toWorld(0, 0);
     const bottomRight = scene.toWorld(
@@ -889,8 +929,6 @@ export class Hud {
     const size = this.options.scene.match.layout.size;
     const x = ((event.clientX - rect.left) / rect.width) * size;
     const y = ((event.clientY - rect.top) / rect.height) * size;
-    const scene = this.options.scene;
-    scene.camera.x = x;
-    scene.camera.y = y;
+    this.options.scene.lookAt(x, y);
   }
 }
