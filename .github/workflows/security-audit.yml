@@ -29,7 +29,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      # The image uses moving tags and unpinned packages, so the cache expires daily.
       - name: Compute cache scope
         id: cache
         run: echo "scope=devcontainer-$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
