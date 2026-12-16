@@ -70,6 +70,7 @@ const VIEW = {
   margin: 80,
   wheel: 0.0015,
   fitMargin: 0.92,
+  edge: 380,
 } as const;
 const GROUND = {
   scale: 0.5,
@@ -413,14 +414,15 @@ export class Scene {
     const size = this.match.layout.size;
     const halfWidth = this.width / (1 + 1) / this.scale;
     const halfHeight = this.height / (1 + 1) / this.scale / DEPTH;
-    this.camera.x =
-      halfWidth * (1 + 1) > size
-        ? size / (1 + 1)
-        : Math.max(halfWidth, Math.min(size - halfWidth, this.camera.x));
-    this.camera.y =
-      halfHeight * (1 + 1) > size
-        ? size / (1 + 1)
-        : Math.max(halfHeight, Math.min(size - halfHeight, this.camera.y));
+    const keep = (value: number, half: number): number => {
+      if (half * (1 + 1) > size) {
+        return size / (1 + 1);
+      }
+      const edge = Math.min(half, VIEW.edge);
+      return Math.max(edge, Math.min(size - edge, value));
+    };
+    this.camera.x = keep(this.camera.x, halfWidth);
+    this.camera.y = keep(this.camera.y, halfHeight);
   }
 
   private place(now: number): void {

@@ -346,15 +346,99 @@
   color: var(--gg-sand);
 }
 
-.gears-and-goo .gg-toasts {
+.gears-and-goo .gg-feed {
   position: absolute;
   top: 64px;
   left: 8px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: min(320px, 70vw);
+  width: min(360px, calc(100% - 16px));
   pointer-events: none;
+}
+
+.gears-and-goo .gg-toasts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: min(320px, 100%);
+}
+
+.gears-and-goo .gg-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--gg-sand);
+  border-radius: 12px;
+  background: rgba(40, 32, 22, 0.97);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  animation: gears-and-goo-toast 0.25s ease-out;
+}
+
+.gears-and-goo .gg-tip p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.gears-and-goo .gg-tip-badge {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--gg-sand);
+  color: #241a0e;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.gears-and-goo .gg-menu {
+  position: absolute;
+  top: 60px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  padding: 10px;
+  border: 1px solid var(--gg-line);
+  border-radius: 12px;
+  background: var(--gg-panel);
+}
+
+.gears-and-goo .gg-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--gg-line);
+  border-radius: 10px;
+  background: #241f18;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gears-and-goo .gg-toggle::after {
+  content: "Off";
+  min-width: 40px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #3a3226;
+  color: var(--gg-mute);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.gears-and-goo .gg-toggle[aria-checked="true"]::after {
+  content: "On";
+  background: var(--gg-sand);
+  color: #241a0e;
 }
 
 .gears-and-goo .gg-toast {
@@ -691,6 +775,15 @@
 
   .gears-and-goo .gg-panel h2 {
     font-size: 17px;
+  }
+
+  .gears-and-goo .gg-tip {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .gears-and-goo .gg-tip p {
+    font-size: 13px;
   }
 
   .gears-and-goo .gg-sheet-open .gg-minibox,

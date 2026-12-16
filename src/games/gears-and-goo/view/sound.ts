@@ -97,10 +97,6 @@ export class Sound {
     }
   }
 
-  public toggle(): void {
-    this.muted = !this.muted;
-  }
-
   public dispose(): void {
     void this.context?.close();
     this.context = null;

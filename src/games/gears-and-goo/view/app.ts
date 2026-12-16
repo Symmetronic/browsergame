@@ -14,9 +14,10 @@ import {
   type Session,
 } from "#/src/games/gears-and-goo/session/session.ts";
 import style from "#/src/games/gears-and-goo/style.css";
-import { Hud } from "#/src/games/gears-and-goo/view/hud.ts";
+import { Hud, type Prefs } from "#/src/games/gears-and-goo/view/hud.ts";
 import { tint } from "#/src/games/gears-and-goo/view/palette.ts";
 import { Scene } from "#/src/games/gears-and-goo/view/scene.ts";
+import * as Settings from "#/src/games/gears-and-goo/view/settings.ts";
 import { Cue, Sound } from "#/src/games/gears-and-goo/view/sound.ts";
 import { clear, element } from "#/src/kit/dom.ts";
 import type * as Game from "#/src/kit/game.ts";
@@ -58,6 +59,7 @@ class Battle {
     private readonly sound: Sound,
     private readonly finish: (picture: Picture) => void,
     leave: () => void,
+    prefs: Prefs,
   ) {
     this.canvas = element("canvas", {
       className: "gg-map",
@@ -86,6 +88,7 @@ class Battle {
         session.order(order);
       },
       leave,
+      prefs,
     });
     this.node = element("div", { className: "gg-battle" }, [
       this.canvas,
@@ -336,6 +339,16 @@ export function start(context: Game.Context): Game.Running {
   context.root.append(root);
   const unblockZoom = blockBrowserZoom(root);
   const sound = new Sound();
+  let settings = Settings.load();
+  sound.muted = !settings.effects;
+  const prefs: Prefs = {
+    read: () => settings,
+    write: (next) => {
+      settings = next;
+      sound.muted = !next.effects;
+      Settings.save(next);
+    },
+  };
   const screen = element("div", { className: "gg-screen" });
   root.append(screen);
   let battle: Battle | null = null;
@@ -433,6 +446,7 @@ export function start(context: Game.Context): Game.Running {
         sound,
         finish,
         context.leave,
+        prefs,
       );
       root.prepend(battle.node);
     },
@@ -444,6 +458,25 @@ export function start(context: Game.Context): Game.Running {
   const session: Session = isHost
     ? new Host(context, listener)
     : new Guest(context, listener);
+
+  function tipsSwitch(): HTMLElement {
+    const node = element("button", {
+      className: "gg-toggle gg-tips-switch",
+      text: "Show tips during the match",
+      attributes: {
+        type: "button",
+        role: "switch",
+        "aria-checked": String(settings.tips),
+      },
+      on: {
+        click: () => {
+          prefs.write({ ...settings, tips: !settings.tips, seen: [] });
+          node.setAttribute("aria-checked", String(settings.tips));
+        },
+      },
+    });
+    return node;
+  }
 
   function setupView(current: Lineup): HTMLElement {
     const host = session instanceof Host ? session : null;
@@ -581,6 +614,7 @@ export function start(context: Game.Context): Game.Running {
           text: "More bases earn disproportionately more ore. Conquer every base to win.",
         }),
       ]),
+      tipsSwitch(),
       element("h2", { text: `Players · ${MODE_NAME[current.mode]}` }),
       element("ul", { className: "gg-entrants" }, rows),
       ...hostControls,

@@ -36,7 +36,15 @@ import {
   type Notice,
   type Scene,
 } from "#/src/games/gears-and-goo/view/scene.ts";
+import type { Settings } from "#/src/games/gears-and-goo/view/settings.ts";
 import { Cue, type Sound } from "#/src/games/gears-and-goo/view/sound.ts";
+import {
+  TIP_TEXT,
+  followed,
+  next,
+  type Situation,
+  type Tip,
+} from "#/src/games/gears-and-goo/view/tips.ts";
 import { clear, element } from "#/src/kit/dom.ts";
 
 const ROLES = [Role.Runner, Role.Shooter, Role.Tank] as const;
@@ -78,6 +86,7 @@ const LAYOUT = {
 } as const;
 const MILLISECONDS = 1000;
 const WAVE_SOON = 5;
+const TIP_SECONDS = 20;
 const ARROWS = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"] as const;
 
 function arrow(angle: number): string {
@@ -100,6 +109,17 @@ export interface HudOptions {
   readonly names: readonly string[];
   readonly send: (order: Order) => void;
   readonly leave: () => void;
+  readonly prefs: Prefs;
+}
+
+export interface Prefs {
+  readonly read: () => Settings;
+  readonly write: (settings: Settings) => void;
+}
+
+interface Toggle {
+  readonly node: HTMLButtonElement;
+  readonly on: (settings: Settings) => boolean;
 }
 
 function button(
@@ -155,7 +175,12 @@ export class Hud {
   private readonly waveBar: HTMLElement;
   private lastWave = 0;
   private readonly researchButton: HTMLButtonElement;
-  private readonly muteButton: HTMLButtonElement;
+  private readonly menuButton: HTMLButtonElement;
+  private readonly menu: HTMLElement;
+  private readonly toggles: Toggle[] = [];
+  private readonly tipBox: HTMLElement;
+  private readonly tipText: HTMLElement;
+  private tip: { readonly tip: Tip; readonly until: number } | null = null;
   private readonly panel: HTMLElement;
   private readonly arrows: HTMLElement;
   private readonly toastBox: HTMLElement;
@@ -172,6 +197,18 @@ export class Hud {
   private readonly lift = (): void => {
     this.pressing = false;
   };
+  private readonly outside = (event: PointerEvent): void => {
+    const target = event.target;
+    if (
+      !this.menu.hidden &&
+      target instanceof Node &&
+      !this.menu.contains(target) &&
+      !this.menuButton.contains(target)
+    ) {
+      this.menu.hidden = true;
+      this.menuButton.setAttribute("aria-expanded", "false");
+    }
+  };
 
   public constructor(private readonly options: HudOptions) {
     const scene = options.scene;
@@ -182,15 +219,48 @@ export class Hud {
       },
       "gg-button gg-primary",
     );
-    this.muteButton = button(
-      "♪",
+    this.menu = this.buildMenu();
+    this.menuButton = button(
+      "⚙",
       () => {
         options.sound.unlock();
-        options.sound.toggle();
+        this.menu.hidden = !this.menu.hidden;
+        this.menuButton.setAttribute(
+          "aria-expanded",
+          String(!this.menu.hidden),
+        );
+        this.syncMenu();
       },
       "gg-button gg-icon",
-      "Sound",
+      "Settings: sound, music and tips",
     );
+    this.tipText = element("p");
+    this.tipBox = element(
+      "div",
+      { className: "gg-tip", attributes: { role: "note" } },
+      [
+        element("span", { className: "gg-tip-badge", text: "Tip" }),
+        this.tipText,
+        element("div", { className: "gg-row" }, [
+          button(
+            "Got it",
+            () => {
+              this.closeTip();
+            },
+            "gg-button gg-small gg-primary",
+          ),
+          button(
+            "No more tips",
+            () => {
+              this.closeTip();
+              this.change({ tips: false });
+            },
+            "gg-button gg-small",
+          ),
+        ]),
+      ],
+    );
+    this.tipBox.hidden = true;
     this.waveText = element("strong");
     this.waveLabel = element("span", { className: "gg-label", text: "Wave" });
     this.waveBar = element("span", { className: "gg-wave-fill" });
@@ -213,7 +283,7 @@ export class Hud {
       this.waveChip,
       element("div", { className: "gg-spacer" }),
       this.researchButton,
-      this.muteButton,
+      this.menuButton,
       button("Leave", options.leave, "gg-button gg-leave-battle", "Leave"),
     ]);
     this.panel = element("aside", {
@@ -292,7 +362,8 @@ export class Hud {
     this.node = element("div", { className: "gg-hud" }, [
       this.top,
       this.status,
-      this.toastBox,
+      element("div", { className: "gg-feed" }, [this.tipBox, this.toastBox]),
+      this.menu,
       this.arrows,
       this.miniBox,
       zoom,
@@ -307,6 +378,7 @@ export class Hud {
       { capture: true },
     );
     globalThis.addEventListener("pointerup", this.lift, { capture: true });
+    globalThis.addEventListener("pointerdown", this.outside, { capture: true });
     globalThis.addEventListener("pointercancel", this.lift, { capture: true });
     this.minimap.addEventListener("pointerdown", (event) => {
       this.miniDragging = true;
@@ -325,6 +397,9 @@ export class Hud {
 
   public dispose(): void {
     globalThis.removeEventListener("pointerup", this.lift, { capture: true });
+    globalThis.removeEventListener("pointerdown", this.outside, {
+      capture: true,
+    });
     globalThis.removeEventListener("pointercancel", this.lift, {
       capture: true,
     });
@@ -410,6 +485,7 @@ export class Hud {
     });
     this.updateTop(picture, me);
     this.updateWave(picture, now);
+    this.updateTip(picture, me, now);
     this.updateStatus(picture, me);
     this.updatePanel(picture, me);
     this.updateArrows(picture);
@@ -439,9 +515,126 @@ export class Hud {
       this.units.value,
       `${String(me?.units ?? 0)}/${String(unitCap(mine))}`,
     );
-    const muted = this.options.sound.muted;
-    setText(this.muteButton, muted ? "♪̸" : "♪");
-    this.muteButton.setAttribute("aria-pressed", String(!muted));
+  }
+
+  private buildMenu(): HTMLElement {
+    const toggle = (
+      label: string,
+      on: (settings: Settings) => boolean,
+      flip: (settings: Settings) => Partial<Settings>,
+    ): HTMLButtonElement => {
+      const node = button(
+        label,
+        () => {
+          this.change(flip(this.options.prefs.read()));
+        },
+        "gg-toggle",
+      );
+      node.setAttribute("role", "switch");
+      this.toggles.push({ node, on });
+      return node;
+    };
+    const menu = element(
+      "div",
+      { className: "gg-menu", attributes: { role: "menu" } },
+      [
+        toggle(
+          "Sound effects",
+          (settings) => settings.effects,
+          (settings) => ({ effects: !settings.effects }),
+        ),
+        toggle(
+          "Music",
+          (settings) => settings.music,
+          (settings) => ({ music: !settings.music }),
+        ),
+        toggle(
+          "Tips",
+          (settings) => settings.tips,
+          (settings) => ({ tips: !settings.tips, seen: [] }),
+        ),
+      ],
+    );
+    menu.hidden = true;
+    return menu;
+  }
+
+  private change(patch: Partial<Settings>): void {
+    this.options.prefs.write({ ...this.options.prefs.read(), ...patch });
+    if (!this.options.prefs.read().tips) {
+      this.tip = null;
+      this.tipBox.hidden = true;
+    }
+    this.syncMenu();
+  }
+
+  private syncMenu(): void {
+    const settings = this.options.prefs.read();
+    for (const toggle of this.toggles) {
+      toggle.node.setAttribute("aria-checked", String(toggle.on(settings)));
+    }
+  }
+
+  private closeTip(): void {
+    const tip = this.tip;
+    this.tip = null;
+    this.tipBox.hidden = true;
+    if (tip !== null) {
+      const settings = this.options.prefs.read();
+      this.change({ seen: [...settings.seen, tip.tip] });
+    }
+  }
+
+  private situation(picture: Picture, me: PlayerView | undefined): Situation {
+    const scene = this.options.scene;
+    const seat = scene.match.seat;
+    const specs = scene.match.layout.bases;
+    const mine = picture.bases
+      .map((base, id) => ({ base, spec: specs[id] }))
+      .filter(({ base }) => base.owner === seat);
+    const selected =
+      scene.selected === null ? undefined : picture.bases[scene.selected];
+    return {
+      seconds: picture.tick / TICKS_PER_SECOND,
+      hqSelected:
+        scene.selected !== null && specs[scene.selected]?.seat === seat,
+      selectedUnstyled: selected?.owner === seat && selected.style === null,
+      styled: mine.filter(({ base }) => base.style !== null).length,
+      wave: picture.wave,
+      waveIn: picture.waveIn / TICKS_PER_SECOND,
+      lanes: mine.filter(({ base }) => base.lane !== null).length,
+      ore: me?.ore ?? 0,
+      capturedUnstyled: mine.some(
+        ({ base, spec }) => spec?.seat !== seat && base.style === null,
+      ),
+      underAttack: mine.some(({ base }) => base.attackers !== NEUTRAL),
+      researchOpen: this.researchOpen,
+    };
+  }
+
+  private updateTip(
+    picture: Picture,
+    me: PlayerView | undefined,
+    now: number,
+  ): void {
+    const settings = this.options.prefs.read();
+    if (!settings.tips || picture.winner !== null || me?.alive === false) {
+      return;
+    }
+    const situation = this.situation(picture, me);
+    if (this.tip !== null) {
+      if (followed(this.tip.tip, situation) || now > this.tip.until) {
+        this.closeTip();
+      }
+      return;
+    }
+    const tip = next(situation, new Set(settings.seen));
+    if (tip === null) {
+      return;
+    }
+    this.tip = { tip, until: now + TIP_SECONDS * MILLISECONDS };
+    setText(this.tipText, TIP_TEXT[tip]);
+    this.tipBox.hidden = false;
   }
 
   private updateWave(picture: Picture, now: number): void {
