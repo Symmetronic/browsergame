@@ -1,3 +1,4 @@
-import * as App from "#/src/view/app.ts";
+import * as Catalog from "#/src/catalog.ts";
+import * as App from "#/src/platform/app.ts";
 
-App.start(document.body);
+App.start(document.body, Catalog.GAMES);

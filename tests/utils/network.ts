@@ -1,4 +1,4 @@
-import type * as Peer from "#/src/net/peer.ts";
+import type * as Peer from "#/src/platform/peer.ts";
 
 interface Endpoint {
   readonly link: Peer.Link;
