@@ -1,8 +1,8 @@
-# Fuse Blobs
+# Couch Arcade
 
 [![Continuous Integration](https://github.com/Symmetronic/browsergame/actions/workflows/continuous-integration.yml/badge.svg?branch=main)](https://github.com/Symmetronic/browsergame/actions/workflows/continuous-integration.yml) [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
 
-A cozy bomb maze party game for 1 to 8 players that runs in the browser. [Play it on GitHub Pages](https://symmetronic.github.io/browsergame/).
+A lobby for peer-to-peer party games in the browser, for 1 to 8 players. [Play it on GitHub Pages](https://symmetronic.github.io/browsergame/).
 
 Every push to `main` that passes CI deploys the build to GitHub Pages.
 
@@ -14,42 +14,43 @@ Development pursues three equal goals:
 
 [CODING_STANDARDS.md](CODING_STANDARDS.md) covers the principles and rules that follow from these goals.
 
-## The game
+## How it plays
 
-Blobs drop bombs in a maze, break crates and collect power-ups (+bomb, +range, +speed). The last blob wobbling wins the round, and the first to win 3 rounds wins the match. After 2 minutes, walls close the arena from the outside in.
+1. **Play** opens a lobby on your own device. Nothing connects to a server yet.
+2. **Invite friends** opens a room with a 4-letter code on the public PeerJS server and copies the invite link (`?room=CODE`). Friends join with the code or the link and wait in the lobby. A friend who joins while a game runs waits for the next one.
+3. The host picks a game from the dropdown, and everyone sees the choice. **Start game** starts it for everyone in the lobby.
+4. From there the game is in charge: its own setup screen (bots, levels), its own rules, and its own way back to the lobby.
 
-- **Play with bots** starts a local match against 3 bots. The lobby can add up to 7 and set each to Easy, Normal or Hard.
-- **Host online game** opens a room with a 4-letter code on the public PeerJS server. Friends join with the code or the invite link (`?room=CODE`). Bots fill seats, and a bot takes over when a guest drops.
-- Three arenas: Classic, Ice Rink (blobs slide) and Portals (blobs warp between paired portals).
-- Phones play in landscape with a joystick on the left half and a bomb button on the right. Desktops use WASD or the arrow keys, Space to drop a bomb, 1 to 6 for emotes and M to mute.
+## Games
+
+| Game                                         | Players | In short                                        |
+| -------------------------------------------- | ------- | ----------------------------------------------- |
+| [Fuse Blobs](src/games/fuse-blobs/README.md) | 1–8     | Bomb maze: break crates, be the last blob alive |
+
+[docs/NEW_GAME.md](docs/NEW_GAME.md) explains how to add a game.
+
+## Architecture
+
+| Path              | Responsibility                                                                 |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `src/platform/`   | Menu, lobby, invites, PeerJS rooms, and the lobby protocol shared by all games |
+| `src/kit/`        | What games may use: the game contract (`game.ts`), DOM and binary helpers      |
+| `src/games/<id>/` | One game: its own netcode, rendering, bots, sound and styles                   |
+| `src/catalog.ts`  | The list of games, imported only through each game's `manifest.ts`             |
+| `src/main.ts`     | Starts the platform with the catalog                                           |
+
+Games are independent of each other and of the platform internals. `eslint-plugin-boundaries` enforces this in `eslint.config.ts`:
+
+- A game imports only its own folder and `src/kit/`.
+- The platform imports only itself and `src/kit/`.
+- `src/catalog.ts` imports games only through their `manifest.ts`.
+- Tests follow the same rules: `tests/specs/games/<id>/` tests one game, `tests/specs/platform/` tests the platform.
+
+So the work to add a game does not grow with the number of games: an agent reads `docs/NEW_GAME.md`, `src/kit/` and its own game folder. The build loads each game only when it starts.
 
 ### Netcode
 
-The host runs the only authoritative simulation at 30 ticks per second, and guests connect to the host in a star. Every second tick, the host sends each guest a binary snapshot. It contains positions quantized to 1/1000 tile and only the tiles that changed since the snapshot the guest last acknowledged. Guests send their input in small batches that repeat unacknowledged samples, so the data channel can run unordered without waiting for retransmits. Guests predict their own blob, reconcile it with each snapshot and smooth out corrections. They show other blobs 3 ticks in the past, interpolated between snapshots. With 8 players, a guest receives about 2 KB/s and sends about 0.25 KB/s.
-
-### Modules
-
-| Module                  | Responsibility                                                        |
-| ----------------------- | --------------------------------------------------------------------- |
-| `src/game/arena.ts`     | Arena layouts: tiles, spawns, ice, portals and the closing spiral     |
-| `src/game/round.ts`     | Deterministic simulation of one round: movement, bombs, blasts        |
-| `src/game/match.ts`     | Rounds, countdowns, scores and the winner of a match                  |
-| `src/game/bot.ts`       | Bot players in three difficulties                                     |
-| `src/game/random.ts`    | Seeded random numbers, so that every simulation is reproducible       |
-| `src/session/lobby.ts`  | Participants, colors, bots and the arena choice before a match        |
-| `src/session/host.ts`   | Local or hosted session: runs the match and serves guests             |
-| `src/session/guest.ts`  | Guest session: prediction, reconciliation and interpolation           |
-| `src/net/protocol.ts`   | Binary encoding of snapshots, inputs and control messages             |
-| `src/net/connection.ts` | Ordered control messages over an unordered channel                    |
-| `src/net/peer.ts`       | Adapter for PeerJS                                                    |
-| `src/view/app.ts`       | Screens, the frame loop and the session lifecycle                     |
-| `src/view/renderer.ts`  | Canvas drawing of arenas and blobs                                    |
-| `src/view/effects.ts`   | Particles, screen shake and flashes                                   |
-| `src/view/moments.ts`   | What happened between two frames, which drives effects, sound and HUD |
-| `src/view/sound.ts`     | Synthesized sound effects and vibration                               |
-| `src/view/controls.ts`  | Touch joystick, bomb button and keyboard                              |
-| `src/view/hud.ts`       | Player chips, timer, banners and emotes                               |
-| `src/view/screens.ts`   | Menu, lobby, connecting and match-over screens                        |
+The host runs the authority, and guests connect to the host in a star over one PeerJS data channel each. The platform multiplexes it: lobby messages and each game's reliable messages share one sequence, so they arrive in order. Unordered game messages skip the reordering. Each message carries the number of its match, so messages from a finished game never reach the next one. The platform pings every second, measures latency and drops a peer that stays silent for 8 seconds.
 
 ## Quick start
 
@@ -61,7 +62,7 @@ Run everything inside the Dev Container. Outside it, `npm` fails on purpose.
 
 | Command               | Purpose                                                |
 | --------------------- | ------------------------------------------------------ |
-| `npm run dev`         | Serve the game on port 8080 with live reload           |
+| `npm run dev`         | Serve the arcade on port 8080 with live reload         |
 | `npm run verify`      | Format, type, lint and license checks, tests and build |
 | `npm run fix`         | Auto-fix lint and format issues                        |
 | `npm test`            | Tests only                                             |
