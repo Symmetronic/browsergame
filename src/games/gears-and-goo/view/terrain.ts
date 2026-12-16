@@ -7,7 +7,7 @@ import { Painter } from "#/src/games/gears-and-goo/view/art.ts";
 import { DEPTH } from "#/src/games/gears-and-goo/view/effects.ts";
 import { alpha, tint } from "#/src/games/gears-and-goo/view/palette.ts";
 
-export enum Prop {
+enum Prop {
   Rock = "rock",
   Mesa = "mesa",
   Crystal = "crystal",

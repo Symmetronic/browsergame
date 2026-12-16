@@ -54,7 +54,7 @@ const ROLE_NAME: Readonly<Record<Role, string>> = {
   [Role.Shooter]: "Shooter",
   [Role.Tank]: "Tank",
 };
-export const SITE_NAME: Readonly<Record<Board.Site, string>> = {
+const SITE_NAME: Readonly<Record<Board.Site, string>> = {
   [Board.Site.Hq]: "Headquarters",
   [Board.Site.Outpost]: "Outpost",
   [Board.Site.Inner]: "Inner base",
