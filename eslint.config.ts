@@ -1,6 +1,7 @@
 import js from "@eslint/js";
 import type { Rule } from "eslint";
 import prettierConfig from "eslint-config-prettier/flat";
+import { createConfig as boundariesConfig } from "eslint-plugin-boundaries/config";
 import { importX } from "eslint-plugin-import-x";
 import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
@@ -115,6 +116,132 @@ const recommendedConfigs: Config[] = [
   },
 ];
 
+const SAME_GAME = { game: "{{ from.element.captured.game }}" };
+
+const architectureConfigs: Config[] = [
+  {
+    name: "boundaries-resolver",
+    files: [SOURCE_FILES, TEST_FILES],
+    settings: {
+      "import/resolver": { typescript: { alwaysTryTypes: true } },
+    },
+  },
+  boundariesConfig({
+    name: "independent-games",
+    files: [SOURCE_FILES, TEST_FILES],
+    settings: {
+      "boundaries/elements": [
+        { type: "kit", pattern: "src/kit", partialMatch: false },
+        { type: "platform", pattern: "src/platform", partialMatch: false },
+        {
+          type: "game",
+          pattern: "src/games/*",
+          capture: ["game"],
+          partialMatch: false,
+        },
+        {
+          type: "game-tests",
+          pattern: "tests/specs/games/*",
+          capture: ["game"],
+        },
+        { type: "kit-tests", pattern: "tests/specs/kit", partialMatch: false },
+        {
+          type: "platform-tests",
+          pattern: "tests/specs/platform",
+          partialMatch: false,
+        },
+        {
+          type: "repository-tests",
+          pattern: "tests/specs/repository",
+          partialMatch: false,
+        },
+        { type: "test-utils", pattern: "tests/utils", partialMatch: false },
+        { type: "entry", pattern: "src", partialMatch: false },
+      ],
+      "boundaries/files": [
+        { pattern: "src/main.ts", category: "main" },
+        { pattern: "src/catalog.ts", category: "catalog" },
+        { pattern: "src/games/*/manifest.ts", category: "manifest" },
+      ],
+    },
+    rules: {
+      "boundaries/dependencies": [
+        "error",
+        {
+          default: "disallow",
+          message:
+            "Keep games independent: a game uses only its own folder and src/kit, the platform never reaches into a game, and src/catalog.ts lists games only through their manifest.ts.",
+          policies: [
+            {
+              from: {
+                element: { type: "entry" },
+                file: { categories: "main" },
+              },
+              allow: { to: { element: { types: ["entry", "platform"] } } },
+            },
+            {
+              from: {
+                element: { type: "entry" },
+                file: { categories: "catalog" },
+              },
+              allow: [
+                { to: { element: { type: "kit" } } },
+                {
+                  to: {
+                    element: { type: "game" },
+                    file: { categories: "manifest" },
+                  },
+                },
+              ],
+            },
+            {
+              from: { element: { types: ["kit", "platform"] } },
+              allow: {
+                to: {
+                  element: { types: ["kit", "{{ from.element.types.[0] }}"] },
+                },
+              },
+            },
+            {
+              from: { element: { type: "game" } },
+              allow: [
+                { to: { element: { type: "kit" } } },
+                { to: { element: { type: "game", captured: SAME_GAME } } },
+              ],
+            },
+            {
+              from: { element: { type: "game-tests" } },
+              allow: [
+                { to: { element: { types: ["kit", "test-utils"] } } },
+                { to: { element: { type: "game", captured: SAME_GAME } } },
+                {
+                  to: { element: { type: "game-tests", captured: SAME_GAME } },
+                },
+              ],
+            },
+            {
+              from: { element: { type: "kit-tests" } },
+              allow: { to: { element: { type: "kit" } } },
+            },
+            {
+              from: { element: { type: "platform-tests" } },
+              allow: {
+                to: { element: { types: ["kit", "platform", "test-utils"] } },
+              },
+            },
+            {
+              from: { element: { types: ["repository-tests", "test-utils"] } },
+              allow: {
+                to: { element: { types: ["kit", "platform", "test-utils"] } },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  }),
+];
+
 const stylisticConfigs: Config[] = [
   {
     name: "code-over-comments",
@@ -181,6 +308,7 @@ const stylisticConfigs: Config[] = [
 
 export default defineConfig(
   ...recommendedConfigs,
+  ...architectureConfigs,
   ...stylisticConfigs,
   prettierConfig,
 );

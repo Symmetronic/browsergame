@@ -7,6 +7,7 @@ interface Violation {
   readonly description: string;
   readonly rule: string;
   readonly source: string;
+  readonly file?: string;
 }
 
 const VIOLATIONS: readonly Violation[] = [
@@ -67,7 +68,35 @@ const VIOLATIONS: readonly Violation[] = [
     rule: "no-restricted-syntax",
     source: `export enum Level { Low = 1 }`,
   },
+  {
+    description: "imports from another game",
+    rule: "boundaries/dependencies",
+    file: "src/games/alpha/rules.ts",
+    source: `export { rules } from "#/src/games/beta/rules.ts";`,
+  },
+  {
+    description: "imports from a game into the platform",
+    rule: "boundaries/dependencies",
+    file: "src/platform/rules.ts",
+    source: `export { rules } from "#/src/games/beta/rules.ts";`,
+  },
+  {
+    description: "imports from the platform into a game",
+    rule: "boundaries/dependencies",
+    file: "src/games/alpha/lobby.ts",
+    source: `export { lobby } from "#/src/platform/lobby.ts";`,
+  },
 ];
+
+const ARCHITECTURE_FILES: Readonly<Record<string, string>> = {
+  "src/kit/value.ts": "export const value = 1;\n",
+  "src/platform/lobby.ts": "export const lobby = 1;\n",
+  "src/games/beta/rules.ts": "export const rules = 1;\n",
+  "src/games/alpha/clean.ts": `import { value } from "#/src/kit/value.ts";
+
+export const copy = value;
+`,
+};
 
 const CLEAN_SOURCE = `import { value } from "#/src/value.ts";
 
@@ -80,7 +109,7 @@ export enum Direction {
 `;
 
 function violationFile(index: number): string {
-  return `src/violation-${String(index)}.ts`;
+  return VIOLATIONS[index]?.file ?? `src/violation-${String(index)}.ts`;
 }
 
 function lintFixtureProject(): ReadonlyMap<string, readonly unknown[]> {
@@ -94,6 +123,7 @@ function lintFixtureProject(): ReadonlyMap<string, readonly unknown[]> {
     filesToWrite: {
       "src/value.ts": "export const value = 1;\n",
       "src/clean.ts": CLEAN_SOURCE,
+      ...ARCHITECTURE_FILES,
       ...Object.fromEntries(
         VIOLATIONS.map(({ source }, index) => [violationFile(index), source]),
       ),
@@ -126,6 +156,10 @@ describe("linting", () => {
 
     it("eslint.config.ts accepts clean code", () => {
       assert.deepEqual(rulesByFile.get("src/clean.ts"), []);
+    });
+
+    it("eslint.config.ts lets a game import src/kit", () => {
+      assert.deepEqual(rulesByFile.get("src/games/alpha/clean.ts"), []);
     });
 
     for (const [index, { description, rule }] of VIOLATIONS.entries()) {
