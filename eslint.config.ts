@@ -144,6 +144,7 @@ const architectureConfigs: Config[] = [
           pattern: "tests/specs/games/*",
           capture: ["game"],
         },
+        { type: "kit-tests", pattern: "tests/specs/kit", partialMatch: false },
         {
           type: "platform-tests",
           pattern: "tests/specs/platform",
@@ -217,6 +218,10 @@ const architectureConfigs: Config[] = [
                   to: { element: { type: "game-tests", captured: SAME_GAME } },
                 },
               ],
+            },
+            {
+              from: { element: { type: "kit-tests" } },
+              allow: { to: { element: { type: "kit" } } },
             },
             {
               from: { element: { type: "platform-tests" } },
