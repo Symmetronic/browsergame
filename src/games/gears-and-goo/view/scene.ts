@@ -1,5 +1,4 @@
 import * as Board from "#/src/games/gears-and-goo/game/map.ts";
-import { Random } from "#/src/games/gears-and-goo/game/random.ts";
 import {
   Attack,
   KINDS,
@@ -28,11 +27,17 @@ import {
 } from "#/src/games/gears-and-goo/view/effects.ts";
 import { alpha, tint } from "#/src/games/gears-and-goo/view/palette.ts";
 import { Cue, type Sound } from "#/src/games/gears-and-goo/view/sound.ts";
+import {
+  paintGround,
+  StyleGround,
+  type Biome,
+} from "#/src/games/gears-and-goo/view/terrain.ts";
 
 export interface Match {
   readonly layout: Board.Layout;
   readonly lineup: Lineup;
   readonly seat: number;
+  readonly biome: Biome;
 }
 
 export enum Alert {
@@ -69,16 +74,8 @@ const VIEW = {
   startZoom: 0.8,
   margin: 80,
   wheel: 0.0015,
-} as const;
-const GROUND = {
-  scale: 0.5,
-  dunes: 70,
-  speckles: 9000,
-  ridges: 60,
-  rocks: 40,
-  laneWidth: 46,
-  laneEdge: 64,
-  clearance: 150,
+  fitMargin: 0.92,
+  edge: 380,
 } as const;
 const TIMING = {
   interval: 0.1,
@@ -118,6 +115,45 @@ const MARK = {
   labelSize: 12,
 } as const;
 const SOUND = { range: 1.2, near: 0.35 } as const;
+const LANE = {
+  share: 0.45,
+  reach: 170,
+  pick: 30,
+  flow: 40,
+  gap: 46,
+  start: 70,
+  size: 9,
+  width: 4,
+  alpha: 0.85,
+  autoAlpha: 0.3,
+  handle: 20,
+  ring: 3,
+  tip: 11,
+  wing: 0.8,
+} as const;
+
+export interface LaneHandle {
+  readonly toward: number;
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+  readonly chosen: boolean;
+}
+
+const HOME = {
+  loud: 20,
+  speed: 3,
+  bounce: 10,
+  lift: 120,
+  minScale: 0.6,
+  arrow: 14,
+  stroke: 3,
+  text: 18,
+  gap: 8,
+  glow: 70,
+  glowY: -20,
+  glowAlpha: 0.5,
+} as const;
 const BASE_PICK = 80;
 const MILLISECONDS = 1000;
 const SITE_LABEL: Readonly<Record<Board.Site, string>> = {
@@ -126,11 +162,6 @@ const SITE_LABEL: Readonly<Record<Board.Site, string>> = {
   [Board.Site.Inner]: "",
   [Board.Site.Outpost]: "",
 };
-const NOISE = {
-  light: "rgba(255,230,190,0.06)",
-  dark: "rgba(0,0,0,0.08)",
-} as const;
-
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
@@ -145,6 +176,7 @@ export class Scene {
   private readonly painter: Painter;
   private readonly effects = new Effects();
   private readonly ground: HTMLCanvasElement;
+  private readonly styled = new StyleGround();
   private previous: Picture | null = null;
   private current: Picture | null = null;
   private arrived = 0;
@@ -167,7 +199,7 @@ export class Scene {
       throw new Error("Canvas 2D is not available");
     }
     this.painter = new Painter(ctx);
-    this.ground = this.paintGround();
+    this.ground = paintGround(match.layout, match.biome);
     const home =
       match.layout.bases.find((base) => base.seat === match.seat) ??
       match.layout.bases[0];
@@ -225,7 +257,7 @@ export class Scene {
   public zoomAt(factor: number, screenX: number, screenY: number): void {
     const before = this.toWorld(screenX, screenY);
     this.camera.zoom = Math.max(
-      VIEW.minZoom,
+      this.minZoom(),
       Math.min(VIEW.maxZoom, this.camera.zoom * factor),
     );
     const after = this.toWorld(screenX, screenY);
@@ -236,6 +268,39 @@ export class Scene {
 
   public wheelFactor(delta: number): number {
     return Math.exp(-delta * VIEW.wheel);
+  }
+
+  public fit(): void {
+    this.camera.zoom = this.minZoom();
+    this.lookAt(
+      this.match.layout.size / (1 + 1),
+      this.match.layout.size / (1 + 1),
+    );
+  }
+
+  public home(): void {
+    const home = this.match.layout.bases.find(
+      (base) => base.seat === this.match.seat,
+    );
+    if (home !== undefined) {
+      this.focus(home.id);
+    }
+  }
+
+  public lookAt(x: number, y: number): void {
+    this.camera.x = x;
+    this.camera.y = y;
+    this.clamp();
+  }
+
+  private minZoom(): number {
+    const size = this.match.layout.size;
+    const span = Math.max(this.width, this.height);
+    const fit = Math.min(
+      (this.width * VIEW.span) / (size * span),
+      (this.height * VIEW.span) / (size * DEPTH * span),
+    );
+    return Math.min(VIEW.minZoom, fit * VIEW.fitMargin);
   }
 
   public focus(base: number): void {
@@ -306,7 +371,7 @@ export class Scene {
     const ctx = this.painter.ctx;
     const s = this.scale;
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    ctx.fillStyle = "#2b2219";
+    ctx.fillStyle = this.match.biome.void;
     ctx.fillRect(0, 0, this.width, this.height);
     ctx.setTransform(
       s * this.ratio,
@@ -318,7 +383,13 @@ export class Scene {
     );
     const size = this.match.layout.size;
     ctx.drawImage(this.ground, 0, 0, size, size * DEPTH);
+    this.styled.draw(
+      this.painter,
+      this.match.layout,
+      this.current?.bases ?? [],
+    );
     this.effects.drawGround(this.painter);
+    this.drawLanes();
     this.place(now);
     this.drawMarks();
     this.drawShadows();
@@ -327,6 +398,7 @@ export class Scene {
     this.effects.drawAir(this.painter);
     this.effects.drawLight(this.painter);
     this.drawLabels();
+    this.drawHome();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
@@ -338,14 +410,15 @@ export class Scene {
     const size = this.match.layout.size;
     const halfWidth = this.width / (1 + 1) / this.scale;
     const halfHeight = this.height / (1 + 1) / this.scale / DEPTH;
-    this.camera.x =
-      halfWidth * (1 + 1) > size
-        ? size / (1 + 1)
-        : Math.max(halfWidth, Math.min(size - halfWidth, this.camera.x));
-    this.camera.y =
-      halfHeight * (1 + 1) > size
-        ? size / (1 + 1)
-        : Math.max(halfHeight, Math.min(size - halfHeight, this.camera.y));
+    const keep = (value: number, half: number): number => {
+      if (half * (1 + 1) > size) {
+        return size / (1 + 1);
+      }
+      const edge = Math.min(half, VIEW.edge);
+      return Math.max(edge, Math.min(size - edge, value));
+    };
+    this.camera.x = keep(this.camera.x, halfWidth);
+    this.camera.y = keep(this.camera.y, halfHeight);
   }
 
   private place(now: number): void {
@@ -705,7 +778,7 @@ export class Scene {
       const at = this.placed.get(unit.id) ?? unit;
       ctx.save();
       ctx.translate(at.x, at.y * DEPTH);
-      this.painter.shadow(unit.kind);
+      this.painter.shadow(unit.kind, tint(unit.owner));
       ctx.restore();
     }
   }
@@ -844,118 +917,201 @@ export class Scene {
     }
   }
 
+  public laneHandles(): readonly LaneHandle[] {
+    const picture = this.current;
+    const id = this.selected;
+    const spec = id === null ? undefined : this.match.layout.bases[id];
+    const base = id === null ? undefined : picture?.bases[id];
+    if (spec === undefined || base?.owner !== this.match.seat) {
+      return [];
+    }
+    return (this.match.layout.neighbors[spec.id] ?? []).flatMap((toward) => {
+      const other = this.match.layout.bases[toward];
+      if (other === undefined) {
+        return [];
+      }
+      const length = Math.hypot(other.x - spec.x, other.y - spec.y) || 1;
+      const reach = Math.min(length * LANE.share, LANE.reach);
+      return [
+        {
+          toward,
+          x: spec.x + ((other.x - spec.x) / length) * reach,
+          y: spec.y + ((other.y - spec.y) / length) * reach,
+          angle: Math.atan2((other.y - spec.y) * DEPTH, other.x - spec.x),
+          chosen: base.lane === toward,
+        },
+      ];
+    });
+  }
+
+  public pickLane(screenX: number, screenY: number): number | undefined {
+    for (const handle of this.laneHandles()) {
+      const at = this.toScreen(handle.x, handle.y);
+      if (Math.hypot(at.x - screenX, at.y - screenY) < LANE.pick) {
+        return handle.toward;
+      }
+    }
+    return undefined;
+  }
+
+  public autoGoal(id: number): number | null {
+    const picture = this.current;
+    const team = this.team(picture?.bases[id]?.owner ?? NEUTRAL);
+    if (picture === null) {
+      return null;
+    }
+    return Board.nextHop(
+      this.match.layout,
+      id,
+      (other) => this.team(picture.bases[other]?.owner ?? NEUTRAL) !== team,
+    );
+  }
+
+  private drawLanes(): void {
+    const picture = this.current;
+    if (picture === null) {
+      return;
+    }
+    const ctx = this.painter.ctx;
+    const flow = (this.painter.time * LANE.flow) % LANE.gap;
+    for (const [id, base] of picture.bases.entries()) {
+      if (base.owner !== this.match.seat || base.style === null) {
+        continue;
+      }
+      const spec = this.match.layout.bases[id];
+      const toward = base.lane ?? this.autoGoal(id);
+      const other =
+        toward === null ? undefined : this.match.layout.bases[toward];
+      if (spec === undefined || other === undefined) {
+        continue;
+      }
+      const ax = spec.x;
+      const ay = spec.y * DEPTH;
+      const bx = other.x;
+      const by = other.y * DEPTH;
+      const length = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / length;
+      const uy = (by - ay) / length;
+      ctx.save();
+      ctx.globalAlpha = base.lane === null ? LANE.autoAlpha : LANE.alpha;
+      ctx.strokeStyle = tint(base.owner).light;
+      ctx.lineWidth = LANE.width;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (
+        let along = LANE.start + flow;
+        along < length - LANE.start;
+        along += LANE.gap
+      ) {
+        const x = ax + ux * along;
+        const y = ay + uy * along;
+        ctx.beginPath();
+        ctx.moveTo(
+          x - ux * LANE.size - uy * LANE.size,
+          y - uy * LANE.size + ux * LANE.size,
+        );
+        ctx.lineTo(x, y);
+        ctx.lineTo(
+          x - ux * LANE.size + uy * LANE.size,
+          y - uy * LANE.size - ux * LANE.size,
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (const handle of this.laneHandles()) {
+      const x = handle.x;
+      const y = handle.y * DEPTH;
+      const grow = 1 / Math.max(HOME.minScale, this.camera.zoom);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(grow, grow);
+      ctx.fillStyle = handle.chosen
+        ? tint(this.match.seat).main
+        : "rgba(20,16,12,0.85)";
+      ctx.strokeStyle = handle.chosen ? "#fff6e0" : tint(this.match.seat).light;
+      ctx.lineWidth = LANE.ring;
+      ctx.beginPath();
+      ctx.arc(0, 0, LANE.handle, 0, Math.PI + Math.PI);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(handle.angle);
+      ctx.fillStyle = "#fff6e0";
+      ctx.beginPath();
+      ctx.moveTo(LANE.tip, 0);
+      ctx.lineTo(-LANE.tip / (1 + 1), -LANE.tip * LANE.wing);
+      ctx.lineTo(-LANE.tip / (1 + 1), LANE.tip * LANE.wing);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  private drawHome(): void {
+    const picture = this.current;
+    const spec = this.match.layout.bases.find(
+      (base) => base.seat === this.match.seat,
+    );
+    if (
+      picture === null ||
+      spec === undefined ||
+      picture.bases[spec.id]?.owner !== this.match.seat
+    ) {
+      return;
+    }
+    const ctx = this.painter.ctx;
+    const time = this.painter.time;
+    const strong = time < HOME.loud;
+    const bounce = Math.abs(Math.sin(time * HOME.speed)) * HOME.bounce;
+    const x = spec.x;
+    const y = spec.y * DEPTH - HOME.lift - bounce;
+    const color = tint(this.match.seat);
+    ctx.save();
+    ctx.translate(x, y);
+    const grow = 1 / Math.max(HOME.minScale, this.camera.zoom);
+    ctx.scale(grow, grow);
+    if (strong) {
+      this.painter.light({
+        x: 0,
+        y: HOME.glowY,
+        r: HOME.glow,
+        color: color.glow,
+        alpha: HOME.glowAlpha,
+      });
+    }
+    ctx.fillStyle = color.main;
+    ctx.strokeStyle = "#1a140e";
+    ctx.lineWidth = HOME.stroke;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-HOME.arrow, -HOME.arrow);
+    ctx.lineTo(-HOME.arrow / (1 + 1), -HOME.arrow);
+    ctx.lineTo(-HOME.arrow / (1 + 1), -HOME.arrow - HOME.arrow);
+    ctx.lineTo(HOME.arrow / (1 + 1), -HOME.arrow - HOME.arrow);
+    ctx.lineTo(HOME.arrow / (1 + 1), -HOME.arrow);
+    ctx.lineTo(HOME.arrow, -HOME.arrow);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.font = `800 ${String(HOME.text)}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.lineWidth = HOME.stroke + HOME.stroke;
+    ctx.strokeText("YOU", 0, -HOME.arrow - HOME.arrow - HOME.gap);
+    ctx.fillStyle = "#fff6e0";
+    ctx.fillText("YOU", 0, -HOME.arrow - HOME.arrow - HOME.gap);
+    ctx.restore();
+  }
+
   private label(spec: Board.BaseSpec, base: BaseView): string {
-    const site = SITE_LABEL[spec.site];
+    const site =
+      spec.seat === this.match.seat && base.owner === this.match.seat
+        ? "Your HQ"
+        : SITE_LABEL[spec.site];
     if (base.style === null) {
       return site === "" ? "Base" : site;
     }
     const unit = STATS[KINDS[base.style][base.role]].name;
     const level = `L${String(base.level)}`;
     return site === "" ? `${unit} ${level}` : `${site} · ${unit} ${level}`;
-  }
-
-  private paintGround(): HTMLCanvasElement {
-    const size = this.match.layout.size;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(size * GROUND.scale);
-    canvas.height = Math.round(size * DEPTH * GROUND.scale);
-    const ctx = canvas.getContext("2d");
-    if (ctx === null) {
-      return canvas;
-    }
-    const painter = new Painter(ctx);
-    const random = new Random(size);
-    ctx.scale(GROUND.scale, GROUND.scale);
-    ctx.fillStyle = "#3b3024";
-    ctx.fillRect(0, 0, size, size * DEPTH);
-    for (let index = 0; index < GROUND.dunes; index += 1) {
-      painter.oval({
-        x: random.range(0, size),
-        y: random.range(0, size * DEPTH),
-        rx: random.range(
-          GROUND.laneEdge + GROUND.laneEdge,
-          GROUND.clearance + GROUND.clearance,
-        ),
-        ry: random.range(GROUND.laneWidth, GROUND.laneEdge + GROUND.laneEdge),
-        fill: random.chance(1 / (1 + 1)) ? "#45372a" : "#33291f",
-        alpha: 0.5,
-      });
-    }
-    ctx.lineCap = "round";
-    for (const [a, b] of this.match.layout.lanes) {
-      const from = this.match.layout.bases[a];
-      const to = this.match.layout.bases[b];
-      if (from === undefined || to === undefined) {
-        continue;
-      }
-      painter.line({
-        ax: from.x,
-        ay: from.y * DEPTH,
-        bx: to.x,
-        by: to.y * DEPTH,
-        color: "rgba(30,22,14,0.35)",
-        width: GROUND.laneEdge,
-      });
-      painter.line({
-        ax: from.x,
-        ay: from.y * DEPTH,
-        bx: to.x,
-        by: to.y * DEPTH,
-        color: "#5a4733",
-        width: GROUND.laneWidth,
-      });
-    }
-    for (let index = 0; index < GROUND.speckles; index += 1) {
-      ctx.fillStyle = random.chance(1 / (1 + 1)) ? NOISE.light : NOISE.dark;
-      ctx.fillRect(
-        random.range(0, size),
-        random.range(0, size * DEPTH),
-        1 + random.next(),
-        1,
-      );
-    }
-    for (let index = 0; index < GROUND.ridges; index += 1) {
-      const x = random.range(0, size);
-      const y = random.range(0, size * DEPTH);
-      painter.curve({
-        ax: x,
-        ay: y,
-        cx: x + GROUND.laneWidth,
-        cy: y - GROUND.laneWidth / GROUND.laneEdge,
-        bx: x + GROUND.laneEdge + GROUND.laneWidth,
-        by: y,
-        color: "rgba(255,230,190,0.05)",
-        width: 2,
-      });
-    }
-    for (let index = 0; index < GROUND.rocks; index += 1) {
-      const x = random.range(0, size);
-      const y = random.range(0, size);
-      const clear = this.match.layout.bases.every(
-        (base) =>
-          Math.hypot(base.x - x, base.y - y) >
-          GROUND.clearance + GROUND.clearance,
-      );
-      if (clear) {
-        this.rock(
-          painter,
-          x,
-          y * DEPTH,
-          random.range(GROUND.laneWidth / (1 + 1 + 1), GROUND.laneWidth),
-        );
-      }
-    }
-    return canvas;
-  }
-
-  private rock(painter: Painter, x: number, y: number, size: number): void {
-    const ctx = painter.ctx;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(size, size);
-    painter.oval({ x: 0.3, y: 0.2, rx: 1.1, ry: 0.4, fill: "rgba(0,0,0,0.3)" });
-    painter.shape("M-1 0 L-0.6 -0.8 L0.4 -1 L1 -0.2 L0.8 0.1 Z", "#5a4a38");
-    painter.shape("M-0.6 -0.8 L0.4 -1 L0.2 -0.5 L-0.5 -0.45 Z", "#6e5c46");
-    ctx.restore();
   }
 }

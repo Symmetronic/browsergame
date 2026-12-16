@@ -57,6 +57,7 @@ export interface BaseView {
   readonly attackers: number;
   readonly shots: number;
   readonly target: number;
+  readonly lane: number | null;
 }
 
 export interface PlayerView {
@@ -69,6 +70,8 @@ export interface PlayerView {
 export interface Picture {
   readonly tick: number;
   readonly winner: number | null;
+  readonly wave: number;
+  readonly waveIn: number;
   readonly players: readonly PlayerView[];
   readonly bases: readonly BaseView[];
   readonly units: readonly UnitView[];
@@ -116,6 +119,7 @@ const COMMANDS = [
   Command.Upgrade,
   Command.Tower,
   Command.Research,
+  Command.Route,
 ] as const;
 
 const SCALE = {
@@ -203,11 +207,13 @@ export function capture(world: World): Picture {
   return {
     tick: world.tick,
     winner: world.outcome?.winner ?? null,
+    wave: world.wave,
+    waveIn: world.waveIn(),
     players: world.players.map((player) => ({
       ore: Math.floor(player.ore),
       alive: player.alive,
       cards: new Set(player.cards),
-      units: player.units,
+      units: Math.ceil(player.army),
     })),
     bases: world.bases.map((base) => ({
       owner: base.owner,
@@ -221,6 +227,7 @@ export function capture(world: World): Picture {
       attackers: base.attackers,
       shots: base.towerShots % SCALE.byte,
       target: base.towerTarget,
+      lane: base.lane,
     })),
     units: world.units.map((unit) => ({
       id: unit.id,
@@ -242,6 +249,8 @@ export function capture(world: World): Picture {
 function writePicture(writer: Writer, picture: Picture): void {
   writer.u32(picture.tick);
   writer.u8(picture.winner ?? NONE);
+  writer.u16(picture.wave);
+  writer.u16(picture.waveIn);
   writer.u8(picture.players.length);
   for (const player of picture.players) {
     writer.u32(player.ore);
@@ -260,6 +269,7 @@ function writePicture(writer: Writer, picture: Picture): void {
     writer.u8(base.attackers);
     writer.u8(base.shots);
     writer.u16(base.target);
+    writer.u8(base.lane ?? NONE);
   }
   writer.u16(picture.units.length);
   for (const unit of picture.units) {
@@ -283,6 +293,8 @@ function writePicture(writer: Writer, picture: Picture): void {
 function readPicture(reader: Reader): Picture {
   const tick = reader.u32();
   const winner = reader.u8();
+  const wave = reader.u16();
+  const waveIn = reader.u16();
   const players: PlayerView[] = [];
   const playerCount = reader.u8();
   for (let position = 0; position < playerCount; position += 1) {
@@ -298,16 +310,25 @@ function readPicture(reader: Reader): Picture {
   for (let position = 0; position < baseCount; position += 1) {
     const owner = reader.u8();
     const style = reader.u8();
+    const role = pick(ROLE_LIST, reader.u8());
+    const level = reader.u8();
+    const tower = reader.u8() / SCALE.fraction;
+    const hold = reader.u8() / SCALE.fraction;
+    const attackers = reader.u8();
+    const shots = reader.u8();
+    const target = reader.u16();
+    const lane = reader.u8();
     bases.push({
       owner,
       style: style === NONE ? null : pick(STYLE_LIST, style),
-      role: pick(ROLE_LIST, reader.u8()),
-      level: reader.u8(),
-      tower: reader.u8() / SCALE.fraction,
-      hold: reader.u8() / SCALE.fraction,
-      attackers: reader.u8(),
-      shots: reader.u8(),
-      target: reader.u16(),
+      role,
+      level,
+      tower,
+      hold,
+      attackers,
+      shots,
+      target,
+      lane: lane === NONE ? null : lane,
     });
   }
   const units: UnitView[] = [];
@@ -339,6 +360,8 @@ function readPicture(reader: Reader): Picture {
   return {
     tick,
     winner: winner === NONE ? null : winner,
+    wave,
+    waveIn,
     players,
     bases,
     units,
@@ -367,6 +390,11 @@ function writeOrder(writer: Writer, order: Order): void {
       writer.u8(index(CARD_LIST, order.card));
       return;
     }
+    case Command.Route: {
+      writer.u8(order.base);
+      writer.u8(order.toward ?? NONE);
+      return;
+    }
   }
 }
 
@@ -385,6 +413,11 @@ function readOrder(reader: Reader): Order {
     }
     case Command.Research: {
       return { type, card: CARD_LIST[reader.u8()] ?? Card.PlatedHulls };
+    }
+    case Command.Route: {
+      const base = reader.u8();
+      const toward = reader.u8();
+      return { type, base, toward: toward === NONE ? null : toward };
     }
   }
 }

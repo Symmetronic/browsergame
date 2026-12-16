@@ -217,6 +217,9 @@ export function counter(attacker: Role, defender: Role): number {
 export const ECONOMY = {
   startingOre: 150,
   specialize: 50,
+  gooClaim: 30,
+  gooDrain: 2,
+  gooArmy: 0.85,
   upgradeStep: 60,
   maxLevel: 5,
   tower: 300,
@@ -238,6 +241,12 @@ export const TOWER = {
   cooldown: 1.1,
   height: 84,
 } as const;
+
+export function specializeCost(style: Style, headquarters: boolean): number {
+  return style === Style.Goo && !headquarters
+    ? ECONOMY.gooClaim
+    : ECONOMY.specialize;
+}
 
 export function upgradeCost(level: number): number {
   return ECONOMY.upgradeStep * level;
@@ -288,25 +297,25 @@ export const CARDS: Readonly<Record<Card, CardInfo>> = {
     style: Style.Gears,
     tier: 1,
     title: "Turret Grid",
-    text: "Towers on Gears bases cost 40% less and hit harder",
+    text: "Towers on Gears bases cost 40% less, hit more than twice as hard and take twice the damage",
   },
   [Card.Overclock]: {
     style: Style.Gears,
     tier: 1,
     title: "Overclock",
-    text: "+35% production on Gears bases",
+    text: "+50% production on Gears bases",
   },
   [Card.ShieldMatrix]: {
     style: Style.Gears,
     tier: 2,
     title: "Shield Matrix",
-    text: "Every Gears unit carries a regrowing shield",
+    text: "Every Gears unit carries a regrowing shield worth 60% of its health",
   },
   [Card.HeavyPlasma]: {
     style: Style.Gears,
     tier: 2,
     title: "Heavy Plasma",
-    text: "Gears units deal 60% more damage",
+    text: "Gears units deal 90% more damage",
   },
   [Card.SplitSpawn]: {
     style: Style.Goo,
@@ -350,10 +359,11 @@ export const EFFECT = {
   platedHulls: 1.3,
   servoLegs: 1.25,
   turretDiscount: 0.6,
-  turretDamage: 1.5,
-  overclock: 1.35,
-  shieldShare: 0.35,
-  heavyPlasma: 1.6,
+  turretDamage: 2.2,
+  turretHealth: 2,
+  overclock: 1.5,
+  shieldShare: 0.6,
+  heavyPlasma: 1.9,
   splitCount: 2,
   acidSpit: 1.4,
   creepSlow: 0.65,

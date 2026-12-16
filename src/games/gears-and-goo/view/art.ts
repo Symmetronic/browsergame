@@ -229,7 +229,30 @@ const BASE = {
   large: 0.95,
   small: 0.75,
 } as const;
+const DOME = {
+  offsetX: 0.35,
+  offsetY: 0.5,
+  reach: 1.15,
+  mid: 0.45,
+  ink: 0.45,
+  inkWidth: 0.7,
+  spots: 3,
+  spotTurn: 2.2,
+  spotReach: 0.45,
+  spotLift: 0.15,
+  spotSize: 0.13,
+  spotAlpha: 0.55,
+} as const;
+const NAV = {
+  speed: 3,
+  duty: 0.6,
+  glow: 6,
+  seam: 0.35,
+  seamWidth: 0.6,
+} as const;
 const SHADOW = {
+  ring: 0.45,
+  ringWidth: 1.4,
   hoverRx: 0.9,
   hoverRy: 0.32,
   walker: 0.9,
@@ -339,6 +362,83 @@ export class Painter {
     }
   }
 
+  public dome(o: Omit<Oval, "fill"> & { readonly tint: Tint }): void {
+    const ctx = this.ctx;
+    const gradient = ctx.createRadialGradient(
+      o.x - o.rx * DOME.offsetX,
+      o.y - o.ry * DOME.offsetY,
+      0,
+      o.x,
+      o.y,
+      Math.max(o.rx, o.ry) * DOME.reach,
+    );
+    gradient.addColorStop(0, o.tint.light);
+    gradient.addColorStop(DOME.mid, o.tint.main);
+    gradient.addColorStop(1, o.tint.deep);
+    ctx.beginPath();
+    ctx.ellipse(
+      o.x,
+      o.y,
+      Math.max(MIN_RADIUS, o.rx),
+      Math.max(MIN_RADIUS, o.ry),
+      0,
+      0,
+      TAU,
+    );
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    ctx.strokeStyle = alpha("#000000", DOME.ink);
+    ctx.lineWidth = DOME.inkWidth;
+    ctx.stroke();
+  }
+
+  private spots(o: {
+    readonly x: number;
+    readonly y: number;
+    readonly rx: number;
+    readonly ry: number;
+    readonly tint: Tint;
+    readonly seed: number;
+  }): void {
+    for (let index = 0; index < DOME.spots; index += 1) {
+      const angle = o.seed + index * DOME.spotTurn;
+      this.oval({
+        x: o.x + Math.cos(angle) * o.rx * DOME.spotReach,
+        y: o.y + Math.sin(angle) * o.ry * DOME.spotReach - o.ry * DOME.spotLift,
+        rx: o.rx * DOME.spotSize,
+        ry: o.ry * DOME.spotSize,
+        fill: o.tint.light,
+        alpha: DOME.spotAlpha,
+      });
+    }
+  }
+
+  private nav(o: {
+    readonly x: number;
+    readonly y: number;
+    readonly tint: Tint;
+    readonly phase: number;
+  }): void {
+    const on = Math.sin(this.time * NAV.speed + o.phase) > NAV.duty;
+    this.oval({
+      x: o.x,
+      y: o.y,
+      rx: 1.2,
+      ry: 1.2,
+      fill: on ? "#ffffff" : o.tint.dark,
+    });
+    if (on) {
+      this.light({ x: o.x, y: o.y, r: NAV.glow, color: o.tint.glow, alpha: 1 });
+    }
+  }
+
+  private seams(path: string): void {
+    const ctx = this.ctx;
+    ctx.strokeStyle = alpha("#000000", NAV.seam);
+    ctx.lineWidth = NAV.seamWidth;
+    ctx.stroke(new Path2D(path));
+  }
+
   public sheen(o: Omit<Oval, "fill">): void {
     this.oval({ ...o, fill: "#fff6e0", alpha: 0.55 });
   }
@@ -362,8 +462,16 @@ export class Painter {
     ctx.stroke();
   }
 
-  public shadow(kind: Kind): void {
+  public shadow(kind: Kind, tint: Tint): void {
     const stats = STATS[kind];
+    this.outline({
+      x: 0,
+      y: 0,
+      rx: stats.radius * SHADOW.ground,
+      ry: stats.radius * SHADOW.ground * SHADOW.groundRy,
+      color: alpha(tint.main, SHADOW.ring),
+      width: SHADOW.ringWidth,
+    });
     if (stats.hover > 0) {
       this.light({
         x: 0,
@@ -475,8 +583,9 @@ export class Painter {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(0, -h);
-    this.oval({ x: -2.5, y: 0, rx: 10, ry: 6.2, fill: c.main });
+    this.dome({ x: -2.5, y: 0, rx: 10, ry: 6.2, tint: c });
     this.oval({ x: -2.5, y: 2.2, rx: 9.2, ry: 3.6, fill: c.deep, alpha: 0.35 });
+    this.spots({ x: -2.5, y: 0, rx: 10, ry: 6.2, tint: c, seed: 1 });
     this.curve({
       ax: 4.5,
       ay: -2.8,
@@ -571,7 +680,7 @@ export class Painter {
     });
     ctx.save();
     ctx.translate(0, -h);
-    this.oval({ x: 3.5, y: 0, rx: 6, ry: 4.8, fill: c.main });
+    this.dome({ x: 3.5, y: 0, rx: 6, ry: 4.8, tint: c });
     ctx.save();
     ctx.translate(SPITTER.sacX, SPITTER.sacY);
     ctx.scale(1 + pulse, 1 + pulse);
@@ -631,7 +740,8 @@ export class Painter {
     });
     ctx.save();
     ctx.translate(0, -h);
-    this.oval({ x: -1, y: 0, rx: 11.5, ry: 8, fill: c.main });
+    this.dome({ x: -1, y: 0, rx: 11.5, ry: 8, tint: c });
+    this.spots({ x: -1, y: 0, rx: 11.5, ry: 8, tint: c, seed: 2 });
     this.oval({ x: -1, y: 3, rx: 10.8, ry: 4.5, fill: c.deep, alpha: 0.4 });
     for (let index = 0; index < CRUSHER.plates; index += 1) {
       this.outline({
@@ -734,6 +844,8 @@ export class Painter {
     this.oval({ x: 5, y: -4.5, rx: 5, ry: 2.2, fill: "#bfe8ff" });
     this.light({ x: 5, y: -4.5, r: 7, color: c.glow, alpha: 0.6 });
     this.shape("M17 -1 H20 V0.2 H17 Z M17 2 H20 V3.2 H17 Z", "#ffffff");
+    this.seams("M-2 -6 L-4 5 M-10 -4.5 L-11 4.8 M8 -3.5 L8 3");
+    this.nav({ x: -14, y: -11, tint: c, phase: pose.phase });
     if (pose.attack > ATTACK_TIME * HALF) {
       this.light({ x: 21, y: 1, r: 8, color: "#e8f6ff", alpha: 1 });
     }
@@ -869,6 +981,16 @@ export class Painter {
     this.shape("M-2 -26 L24 -27 L24 -21 L-2 -20 Z", HULL.deep);
     this.shape("M-2 -26 L22 -27 L22 -25 L-2 -24 Z", HULL.mid);
     this.shape("M-6 -27 H2 V-21 H-6 Z", c.main);
+    this.seams("M-14 -8 H-12 M-1 -8 H14 M0 -16 V0 M8 -16 V-13");
+    this.line({
+      ax: -10,
+      ay: -22,
+      bx: -12,
+      by: -32,
+      color: HULL.dark,
+      width: 1,
+    });
+    this.nav({ x: -12, y: -33, tint: c, phase: pose.phase });
     if (pose.attack > ATTACK_TIME * HALF) {
       this.light({ x: 26, y: -24, r: 14, color: "#dff3ff", alpha: 1 });
     }

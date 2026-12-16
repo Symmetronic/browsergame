@@ -23,7 +23,7 @@ export type Net = Pick<
 
 export interface Listener {
   readonly lineup: (lineup: Lineup) => void;
-  readonly start: (lineup: Lineup, seat: number) => void;
+  readonly start: (lineup: Lineup, seat: number, seed: number) => void;
   readonly picture: (picture: Picture) => void;
 }
 
@@ -176,7 +176,7 @@ export class Host implements Session {
     }
     this.carry = 0;
     this.broadcast(encode({ type: Topic.Start, lineup: this.lineup, seed }));
-    this.listener.start(this.lineup, seatOf(this.lineup, this.net.me));
+    this.listener.start(this.lineup, seatOf(this.lineup, this.net.me), seed);
     this.listener.picture(capture(this.world));
   }
 
@@ -320,6 +320,7 @@ export class Guest implements Session {
         this.listener.start(
           message.lineup,
           seatOf(message.lineup, this.net.me),
+          message.seed,
         );
         return;
       }

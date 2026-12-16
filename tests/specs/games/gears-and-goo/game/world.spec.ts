@@ -10,7 +10,10 @@ import {
   Command,
   NEUTRAL,
   TICKS_PER_SECOND,
+  WAVE_TICKS,
   World,
+  armySize,
+  unitCap,
 } from "#/src/games/gears-and-goo/game/world.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -104,6 +107,65 @@ describe("gears-and-goo world", () => {
       world.perform(0, { type: Command.Research, card: Card.TurretGrid }),
       false,
     );
+  });
+
+  it("keeps units at home until the wave, then sends them together", () => {
+    const world = duel();
+    const base = hq(world, 0);
+    world.perform(0, { type: Command.Specialize, base, style: Style.Goo });
+    while (world.waveIn() > 1) {
+      world.step();
+    }
+    const mine = (): typeof world.units =>
+      world.units.filter((unit) => unit.owner === 0);
+    assert.ok(mine().length > 0);
+    assert.ok(mine().every((unit) => unit.goal === null));
+    world.step();
+    assert.equal(world.wave, 1);
+    assert.equal(world.waveIn(), WAVE_TICKS);
+    assert.ok(mine().some((unit) => unit.goal !== null));
+  });
+
+  it("sends each wave along the lane the player picked", () => {
+    const world = duel();
+    const base = hq(world, 0);
+    const lanes = world.layout.neighbors[base] ?? [];
+    const toward = lanes.at(-1) ?? -1;
+    world.perform(0, { type: Command.Specialize, base, style: Style.Goo });
+    assert.equal(
+      world.perform(0, { type: Command.Route, base, toward: hq(world, 1) }),
+      false,
+    );
+    assert.ok(world.perform(0, { type: Command.Route, base, toward }));
+    while (world.wave === 0) {
+      world.step();
+    }
+    const sent = world.units.filter(
+      (unit) => unit.owner === 0 && unit.goal !== null,
+    );
+    assert.ok(sent.length > 0);
+    assert.ok(sent.every((unit) => unit.goal === toward));
+    assert.ok(world.perform(0, { type: Command.Route, base, toward: null }));
+    assert.equal(world.bases[base]?.lane, null);
+  });
+
+  it("fits more Goo than Gears units into the army cap", () => {
+    assert.ok(armySize(Style.Goo) < armySize(Style.Gears));
+    const world = duel();
+    const base = hq(world, 0);
+    const player = world.players[0];
+    assert.ok(player !== undefined);
+    player.earn(ECONOMY.tower * LIMIT.production);
+    player.learn(Card.BroodSurge);
+    world.perform(0, { type: Command.Specialize, base, style: Style.Goo });
+    while (world.bases[base]?.level !== ECONOMY.maxLevel) {
+      world.perform(0, { type: Command.Upgrade, base });
+    }
+    while (world.waveIn() > 1) {
+      world.step();
+    }
+    assert.ok(player.units > unitCap(player.bases));
+    assert.ok(player.army < unitCap(player.bases) + 1);
   });
 
   it("plays a bot match to a single winning team", () => {

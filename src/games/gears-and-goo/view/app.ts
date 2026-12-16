@@ -1,7 +1,11 @@
 import { Difficulty } from "#/src/games/gears-and-goo/game/bot.ts";
 import * as Board from "#/src/games/gears-and-goo/game/map.ts";
 import { Role } from "#/src/games/gears-and-goo/game/rules.ts";
-import { Command, NEUTRAL } from "#/src/games/gears-and-goo/game/world.ts";
+import {
+  Command,
+  NEUTRAL,
+  TICKS_PER_SECOND,
+} from "#/src/games/gears-and-goo/game/world.ts";
 import {
   Mode,
   type Lineup,
@@ -14,10 +18,13 @@ import {
   type Session,
 } from "#/src/games/gears-and-goo/session/session.ts";
 import style from "#/src/games/gears-and-goo/style.css";
-import { Hud } from "#/src/games/gears-and-goo/view/hud.ts";
+import { Hud, type Prefs } from "#/src/games/gears-and-goo/view/hud.ts";
+import { Music } from "#/src/games/gears-and-goo/view/music.ts";
 import { tint } from "#/src/games/gears-and-goo/view/palette.ts";
 import { Scene } from "#/src/games/gears-and-goo/view/scene.ts";
+import * as Settings from "#/src/games/gears-and-goo/view/settings.ts";
 import { Cue, Sound } from "#/src/games/gears-and-goo/view/sound.ts";
+import { biomeFor } from "#/src/games/gears-and-goo/view/terrain.ts";
 import { clear, element } from "#/src/kit/dom.ts";
 import type * as Game from "#/src/kit/game.ts";
 
@@ -52,12 +59,15 @@ class Battle {
   private readonly keyHandler: (event: KeyboardEvent) => void;
 
   public constructor(
-    private readonly lineup: Lineup,
+    lineup: Lineup,
     private readonly seat: number,
+    seed: number,
     private readonly session: Session,
     private readonly sound: Sound,
+    private readonly music: Music,
     private readonly finish: (picture: Picture) => void,
     leave: () => void,
+    prefs: Prefs,
   ) {
     this.canvas = element("canvas", {
       className: "gg-map",
@@ -72,7 +82,7 @@ class Battle {
     );
     this.scene = new Scene(
       this.canvas,
-      { layout, lineup, seat },
+      { layout, lineup, seat, biome: biomeFor(seed) },
       sound,
       (notice) => {
         this.hud.notice(notice, performance.now());
@@ -86,6 +96,7 @@ class Battle {
         session.order(order);
       },
       leave,
+      prefs,
     });
     this.node = element("div", { className: "gg-battle" }, [
       this.canvas,
@@ -99,6 +110,10 @@ class Battle {
     const loop = (now: number): void => {
       this.scene.frame(now);
       this.hud.update(now);
+      const picture = this.scene.picture;
+      if (picture !== null && picture.winner === null) {
+        this.music.sync(picture.waveIn / TICKS_PER_SECOND);
+      }
       this.frameId = requestAnimationFrame(loop);
     };
     this.frameId = requestAnimationFrame(loop);
@@ -108,13 +123,16 @@ class Battle {
     this.scene.push(picture, performance.now());
     if (picture.winner !== null && !this.ended) {
       this.ended = true;
+      this.music.stop();
       this.finish(picture);
     }
   }
 
   public dispose(): void {
     cancelAnimationFrame(this.frameId);
+    this.music.stop();
     globalThis.removeEventListener("keydown", this.keyHandler);
+    this.hud.dispose();
     this.scene.dispose();
     this.node.remove();
   }
@@ -202,10 +220,21 @@ class Battle {
 
   private tap(event: PointerEvent): void {
     const rect = this.canvas.getBoundingClientRect();
-    const base = this.scene.pick(
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-    );
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const selected = this.scene.selected;
+    const lane = this.scene.pickLane(x, y);
+    if (selected !== null && lane !== undefined) {
+      const current = this.scene.picture?.bases[selected]?.lane ?? null;
+      this.session.order({
+        type: Command.Route,
+        base: selected,
+        toward: current === lane ? null : lane,
+      });
+      this.sound.play(Cue.Click);
+      return;
+    }
+    const base = this.scene.pick(x, y);
     this.scene.selected = base === this.scene.selected ? null : base;
     if (base !== null) {
       this.sound.play(Cue.Click);
@@ -269,7 +298,11 @@ class Battle {
         return;
       }
       case "h": {
-        this.scene.focus(this.lineup.entrants.length > 0 ? this.home() : 0);
+        this.scene.home();
+        return;
+      }
+      case "f": {
+        this.scene.fit();
         return;
       }
       case "Escape": {
@@ -292,13 +325,25 @@ class Battle {
       this.session.order({ type: Command.Tower, base: selected });
     }
   }
+}
 
-  private home(): number {
-    return (
-      this.scene.match.layout.bases.find((base) => base.seat === this.seat)
-        ?.id ?? 0
-    );
-  }
+function blockBrowserZoom(root: HTMLElement): () => void {
+  const stop = (event: Event): void => {
+    event.preventDefault();
+  };
+  const pinch = (event: TouchEvent): void => {
+    if (event.touches.length > 1) {
+      event.preventDefault();
+    }
+  };
+  root.addEventListener("dblclick", stop);
+  root.addEventListener("touchmove", pinch, { passive: false });
+  document.addEventListener("gesturestart", stop);
+  document.addEventListener("gesturechange", stop);
+  return () => {
+    document.removeEventListener("gesturestart", stop);
+    document.removeEventListener("gesturechange", stop);
+  };
 }
 
 export function start(context: Game.Context): Game.Running {
@@ -306,7 +351,21 @@ export function start(context: Game.Context): Game.Running {
     element("style", { text: style }),
   ]);
   context.root.append(root);
+  const unblockZoom = blockBrowserZoom(root);
   const sound = new Sound();
+  const music = new Music(sound);
+  let settings = Settings.load();
+  sound.muted = !settings.effects;
+  music.enabled = settings.music;
+  const prefs: Prefs = {
+    read: () => settings,
+    write: (next) => {
+      settings = next;
+      sound.muted = !next.effects;
+      music.enabled = next.music;
+      Settings.save(next);
+    },
+  };
   const screen = element("div", { className: "gg-screen" });
   root.append(screen);
   let battle: Battle | null = null;
@@ -392,7 +451,7 @@ export function start(context: Game.Context): Game.Running {
 
   const listener: Listener = {
     lineup: showSetup,
-    start: (current, seat) => {
+    start: (current, seat, seed) => {
       lineup = current;
       battle?.dispose();
       screen.hidden = true;
@@ -400,10 +459,13 @@ export function start(context: Game.Context): Game.Running {
       battle = new Battle(
         current,
         seat < 0 ? NEUTRAL : seat,
+        seed,
         session,
         sound,
+        music,
         finish,
         context.leave,
+        prefs,
       );
       root.prepend(battle.node);
     },
@@ -415,6 +477,25 @@ export function start(context: Game.Context): Game.Running {
   const session: Session = isHost
     ? new Host(context, listener)
     : new Guest(context, listener);
+
+  function tipsSwitch(): HTMLElement {
+    const node = element("button", {
+      className: "gg-toggle gg-tips-switch",
+      text: "Show tips during the match",
+      attributes: {
+        type: "button",
+        role: "switch",
+        "aria-checked": String(settings.tips),
+      },
+      on: {
+        click: () => {
+          prefs.write({ ...settings, tips: !settings.tips, seen: [] });
+          node.setAttribute("aria-checked", String(settings.tips));
+        },
+      },
+    });
+    return node;
+  }
 
   function setupView(current: Lineup): HTMLElement {
     const host = session instanceof Host ? session : null;
@@ -552,6 +633,7 @@ export function start(context: Game.Context): Game.Running {
           text: "More bases earn disproportionately more ore. Conquer every base to win.",
         }),
       ]),
+      tipsSwitch(),
       element("h2", { text: `Players · ${MODE_NAME[current.mode]}` }),
       element("ul", { className: "gg-entrants" }, rows),
       ...hostControls,
@@ -581,8 +663,10 @@ export function start(context: Game.Context): Game.Running {
         clearInterval(timer);
       }
       battle?.dispose();
+      music.stop();
       session.dispose();
       sound.dispose();
+      unblockZoom();
       root.remove();
     },
   };
