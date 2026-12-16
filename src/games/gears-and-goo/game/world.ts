@@ -17,6 +17,7 @@ import {
   income,
   researchCost,
   researchable,
+  specializeCost,
   towerCost,
   upgradeCost,
 } from "#/src/games/gears-and-goo/game/rules.ts";
@@ -26,6 +27,10 @@ const CAP = { base: 24, perBase: 4 } as const;
 
 export function unitCap(bases: number): number {
   return CAP.base + CAP.perBase * bases;
+}
+
+export function armySize(style: Style): number {
+  return style === Style.Goo ? ECONOMY.gooArmy : 1;
 }
 export const TICKS_PER_SECOND = 20;
 export const TICK = 1 / TICKS_PER_SECOND;
@@ -98,6 +103,7 @@ export class Player {
   public alive = true;
   public readonly cards = new Set<Card>();
   public units = 0;
+  public army = 0;
   public bases = 0;
 
   public constructor(
@@ -125,8 +131,9 @@ export class Player {
     this.cards.add(card);
   }
 
-  public count(units: number, bases: number): void {
+  public count(units: number, army: number, bases: number): void {
     this.units = units;
+    this.army = army;
     this.bases = bases;
     if (units === 0 && bases === 0) {
       this.alive = false;
@@ -187,10 +194,10 @@ export class Base {
     this.level += 1;
   }
 
-  public build(): void {
+  public build(toughness: number): void {
     this.tower = true;
-    this.towerMax = TOWER.health;
-    this.towerHealth = TOWER.health;
+    this.towerMax = TOWER.health * toughness;
+    this.towerHealth = this.towerMax;
   }
 
   public hurtTower(amount: number): void {
@@ -444,7 +451,11 @@ export class World {
     }
     switch (order.type) {
       case Command.Specialize: {
-        if (base.style !== null || !player.pay(ECONOMY.specialize)) {
+        const cost = specializeCost(
+          order.style,
+          base.spec.site === Board.Site.Hq,
+        );
+        if (base.style !== null || !player.pay(cost)) {
           return false;
         }
         base.specialize(order.style);
@@ -469,7 +480,11 @@ export class World {
         if (base.tower || !player.pay(this.towerCost(seat, base.id))) {
           return false;
         }
-        base.build();
+        base.build(
+          base.style === Style.Gears && player.has(Card.TurretGrid)
+            ? EFFECT.turretHealth
+            : 1,
+        );
         return true;
       }
       case Command.Route: {
@@ -578,7 +593,7 @@ export class World {
       }
       if (
         base.produce(this.productionRate(player, base)) &&
-        player.units < unitCap(player.bases)
+        player.army < unitCap(player.bases)
       ) {
         this.spawn(
           KINDS[base.style][base.role],
@@ -587,6 +602,7 @@ export class World {
           base.spec,
         );
         player.units += 1;
+        player.army += armySize(base.style);
       }
     }
   }
@@ -1078,7 +1094,13 @@ export class World {
       const teams = new Set(invaders.map((unit) => unit.team));
       const edge = invaders.length - defenders;
       const defended = base.tower || edge <= 0;
-      const pressure = teams.size === 1 ? Math.min(SIM.crowdCap, edge) : 0;
+      const goo =
+        invaders.filter((unit) => unit.stats.style === Style.Goo).length /
+        Math.max(1, invaders.length);
+      const pressure =
+        teams.size === 1
+          ? Math.min(SIM.crowdCap, edge) * (1 + goo * (ECONOMY.gooDrain - 1))
+          : 0;
       const leader = invaders[0];
       base.siege(pressure, defended, leader?.owner ?? NEUTRAL);
       if (base.hold > 0 || leader === undefined) {
@@ -1102,13 +1124,15 @@ export class World {
       if (!player.alive) {
         continue;
       }
-      const units = this.units.filter(
-        (unit) => unit.owner === player.seat,
-      ).length;
+      const units = this.units.filter((unit) => unit.owner === player.seat);
       const bases = this.bases.filter(
         (base) => base.owner === player.seat,
       ).length;
-      player.count(units, bases);
+      player.count(
+        units.length,
+        units.reduce((sum, unit) => sum + armySize(unit.stats.style), 0),
+        bases,
+      );
     }
     const teams = new Set(
       this.players

@@ -12,6 +12,7 @@ import {
   income,
   researchCost,
   researchable,
+  specializeCost,
   tierDone,
   towerCost,
   upgradeCost,
@@ -68,7 +69,7 @@ const STYLE_TEXT: Readonly<
   },
   [Style.Goo]: {
     name: "Goo",
-    text: "Slime beetles: fast, cheap swarms that capture quickly. Strong early.",
+    text: "Slime beetles: fast swarms that need less army room and capture bases twice as fast. Strong early.",
   },
 };
 const LAYOUT = {
@@ -743,7 +744,8 @@ export class Hud {
     const ore = me?.ore ?? 0;
     const cards = me?.cards ?? new Set<Card>();
     return [
-      ore >= ECONOMY.specialize,
+      ore >= specializeCost(Style.Goo, site === Board.Site.Hq),
+      ore >= specializeCost(Style.Gears, site === Board.Site.Hq),
       ore >= upgradeCost(base.level),
       ore >= towerCost(cards, base.style),
       site,
@@ -791,7 +793,7 @@ export class Hud {
           "div",
           { className: "gg-styles" },
           [Style.Gears, Style.Goo].map((style) => {
-            const cost = ECONOMY.specialize;
+            const cost = specializeCost(style, spec.site === Board.Site.Hq);
             return element(
               "button",
               {

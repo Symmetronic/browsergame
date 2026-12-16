@@ -12,6 +12,8 @@ import {
   TICKS_PER_SECOND,
   WAVE_TICKS,
   World,
+  armySize,
+  unitCap,
 } from "#/src/games/gears-and-goo/game/world.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -145,6 +147,25 @@ describe("gears-and-goo world", () => {
     assert.ok(sent.every((unit) => unit.goal === toward));
     assert.ok(world.perform(0, { type: Command.Route, base, toward: null }));
     assert.equal(world.bases[base]?.lane, null);
+  });
+
+  it("fits more Goo than Gears units into the army cap", () => {
+    assert.ok(armySize(Style.Goo) < armySize(Style.Gears));
+    const world = duel();
+    const base = hq(world, 0);
+    const player = world.players[0];
+    assert.ok(player !== undefined);
+    player.earn(ECONOMY.tower * LIMIT.production);
+    player.learn(Card.BroodSurge);
+    world.perform(0, { type: Command.Specialize, base, style: Style.Goo });
+    while (world.bases[base]?.level !== ECONOMY.maxLevel) {
+      world.perform(0, { type: Command.Upgrade, base });
+    }
+    while (world.waveIn() > 1) {
+      world.step();
+    }
+    assert.ok(player.units > unitCap(player.bases));
+    assert.ok(player.army < unitCap(player.bases) + 1);
   });
 
   it("plays a bot match to a single winning team", () => {

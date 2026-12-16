@@ -213,7 +213,7 @@ export function capture(world: World): Picture {
       ore: Math.floor(player.ore),
       alive: player.alive,
       cards: new Set(player.cards),
-      units: player.units,
+      units: Math.ceil(player.army),
     })),
     bases: world.bases.map((base) => ({
       owner: base.owner,

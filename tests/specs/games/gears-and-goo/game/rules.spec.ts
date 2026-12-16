@@ -10,6 +10,7 @@ import {
   income,
   researchCost,
   researchable,
+  specializeCost,
   towerCost,
 } from "#/src/games/gears-and-goo/game/rules.ts";
 import assert from "node:assert/strict";
@@ -34,6 +35,14 @@ describe("gears-and-goo rules", () => {
     for (const [tier, gears] of RESEARCH[Style.Gears].entries()) {
       assert.ok(gears.cost > (RESEARCH[Style.Goo][tier]?.cost ?? 0));
     }
+  });
+
+  it("makes Goo cheaper to set up on captured bases but not on HQs", () => {
+    assert.ok(
+      specializeCost(Style.Goo, false) < specializeCost(Style.Gears, false),
+    );
+    assert.equal(specializeCost(Style.Goo, true), ECONOMY.specialize);
+    assert.equal(specializeCost(Style.Gears, true), ECONOMY.specialize);
   });
 
   it("charges more for the second research tree", () => {

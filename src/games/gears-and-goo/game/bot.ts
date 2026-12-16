@@ -1,13 +1,14 @@
+import { Site } from "#/src/games/gears-and-goo/game/map.ts";
 import { Random } from "#/src/games/gears-and-goo/game/random.ts";
 import {
   CARDS,
   Card,
-  ECONOMY,
   RESEARCH,
   Role,
   STATS,
   Style,
   counteredBy,
+  specializeCost,
   upgradeCost,
 } from "#/src/games/gears-and-goo/game/rules.ts";
 import {
@@ -103,13 +104,13 @@ export class Bot {
     let ore = player.ore;
     const owned = world.bases.filter((base) => base.owner === this.seat);
     for (const base of owned) {
-      if (base.style === null && ore >= ECONOMY.specialize) {
-        orders.push({
-          type: Command.Specialize,
-          base: base.id,
-          style: this.pickStyle(world),
-        });
-        ore -= ECONOMY.specialize;
+      if (base.style === null) {
+        const style = this.pickStyle(world);
+        const cost = specializeCost(style, base.spec.site === Site.Hq);
+        if (ore >= cost) {
+          orders.push({ type: Command.Specialize, base: base.id, style });
+          ore -= cost;
+        }
       }
       const role = temper.smart ? this.answer(world, base) : this.randomRole();
       if (
