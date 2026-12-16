@@ -97,6 +97,10 @@ export class Sound {
     }
   }
 
+  public get audio(): AudioContext | null {
+    return this.context;
+  }
+
   public dispose(): void {
     void this.context?.close();
     this.context = null;

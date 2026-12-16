@@ -1,7 +1,11 @@
 import { Difficulty } from "#/src/games/gears-and-goo/game/bot.ts";
 import * as Board from "#/src/games/gears-and-goo/game/map.ts";
 import { Role } from "#/src/games/gears-and-goo/game/rules.ts";
-import { Command, NEUTRAL } from "#/src/games/gears-and-goo/game/world.ts";
+import {
+  Command,
+  NEUTRAL,
+  TICKS_PER_SECOND,
+} from "#/src/games/gears-and-goo/game/world.ts";
 import {
   Mode,
   type Lineup,
@@ -15,6 +19,7 @@ import {
 } from "#/src/games/gears-and-goo/session/session.ts";
 import style from "#/src/games/gears-and-goo/style.css";
 import { Hud, type Prefs } from "#/src/games/gears-and-goo/view/hud.ts";
+import { Music } from "#/src/games/gears-and-goo/view/music.ts";
 import { tint } from "#/src/games/gears-and-goo/view/palette.ts";
 import { Scene } from "#/src/games/gears-and-goo/view/scene.ts";
 import * as Settings from "#/src/games/gears-and-goo/view/settings.ts";
@@ -57,6 +62,7 @@ class Battle {
     private readonly seat: number,
     private readonly session: Session,
     private readonly sound: Sound,
+    private readonly music: Music,
     private readonly finish: (picture: Picture) => void,
     leave: () => void,
     prefs: Prefs,
@@ -102,6 +108,10 @@ class Battle {
     const loop = (now: number): void => {
       this.scene.frame(now);
       this.hud.update(now);
+      const picture = this.scene.picture;
+      if (picture !== null && picture.winner === null) {
+        this.music.sync(picture.waveIn / TICKS_PER_SECOND);
+      }
       this.frameId = requestAnimationFrame(loop);
     };
     this.frameId = requestAnimationFrame(loop);
@@ -111,12 +121,14 @@ class Battle {
     this.scene.push(picture, performance.now());
     if (picture.winner !== null && !this.ended) {
       this.ended = true;
+      this.music.stop();
       this.finish(picture);
     }
   }
 
   public dispose(): void {
     cancelAnimationFrame(this.frameId);
+    this.music.stop();
     globalThis.removeEventListener("keydown", this.keyHandler);
     this.hud.dispose();
     this.scene.dispose();
@@ -339,13 +351,16 @@ export function start(context: Game.Context): Game.Running {
   context.root.append(root);
   const unblockZoom = blockBrowserZoom(root);
   const sound = new Sound();
+  const music = new Music(sound);
   let settings = Settings.load();
   sound.muted = !settings.effects;
+  music.enabled = settings.music;
   const prefs: Prefs = {
     read: () => settings,
     write: (next) => {
       settings = next;
       sound.muted = !next.effects;
+      music.enabled = next.music;
       Settings.save(next);
     },
   };
@@ -444,6 +459,7 @@ export function start(context: Game.Context): Game.Running {
         seat < 0 ? NEUTRAL : seat,
         session,
         sound,
+        music,
         finish,
         context.leave,
         prefs,
@@ -644,6 +660,7 @@ export function start(context: Game.Context): Game.Running {
         clearInterval(timer);
       }
       battle?.dispose();
+      music.stop();
       session.dispose();
       sound.dispose();
       unblockZoom();
