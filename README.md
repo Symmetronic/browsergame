@@ -1,6 +1,6 @@
 # Couch Arcade
 
-[![Continuous Integration](https://github.com/Symmetronic/browsergame/actions/workflows/continuous-integration.yml/badge.svg?branch=main)](https://github.com/Symmetronic/browsergame/actions/workflows/continuous-integration.yml) [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
 
 A lobby for peer-to-peer party games in the browser, for 1 to 8 players. [Play it on GitHub Pages](https://symmetronic.github.io/browsergame/).
 

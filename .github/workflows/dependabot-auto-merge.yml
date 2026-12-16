@@ -20,13 +20,17 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Compute cache scope
+        id: cache
+        run: echo "scope=devcontainer-$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build Docker image
         uses: docker/build-push-action@v7
         with:
           context: .devcontainer
           load: true
           tags: devcontainer
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ steps.cache.outputs.scope }}
 
       - name: Check for new vulnerabilities
         id: audit
