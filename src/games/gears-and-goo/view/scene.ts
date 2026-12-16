@@ -1,5 +1,4 @@
 import * as Board from "#/src/games/gears-and-goo/game/map.ts";
-import { Random } from "#/src/games/gears-and-goo/game/random.ts";
 import {
   Attack,
   KINDS,
@@ -28,11 +27,17 @@ import {
 } from "#/src/games/gears-and-goo/view/effects.ts";
 import { alpha, tint } from "#/src/games/gears-and-goo/view/palette.ts";
 import { Cue, type Sound } from "#/src/games/gears-and-goo/view/sound.ts";
+import {
+  paintGround,
+  StyleGround,
+  type Biome,
+} from "#/src/games/gears-and-goo/view/terrain.ts";
 
 export interface Match {
   readonly layout: Board.Layout;
   readonly lineup: Lineup;
   readonly seat: number;
+  readonly biome: Biome;
 }
 
 export enum Alert {
@@ -71,16 +76,6 @@ const VIEW = {
   wheel: 0.0015,
   fitMargin: 0.92,
   edge: 380,
-} as const;
-const GROUND = {
-  scale: 0.5,
-  dunes: 70,
-  speckles: 9000,
-  ridges: 60,
-  rocks: 40,
-  laneWidth: 46,
-  laneEdge: 64,
-  clearance: 150,
 } as const;
 const TIMING = {
   interval: 0.1,
@@ -167,11 +162,6 @@ const SITE_LABEL: Readonly<Record<Board.Site, string>> = {
   [Board.Site.Inner]: "",
   [Board.Site.Outpost]: "",
 };
-const NOISE = {
-  light: "rgba(255,230,190,0.06)",
-  dark: "rgba(0,0,0,0.08)",
-} as const;
-
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
@@ -186,6 +176,7 @@ export class Scene {
   private readonly painter: Painter;
   private readonly effects = new Effects();
   private readonly ground: HTMLCanvasElement;
+  private readonly styled = new StyleGround();
   private previous: Picture | null = null;
   private current: Picture | null = null;
   private arrived = 0;
@@ -208,7 +199,7 @@ export class Scene {
       throw new Error("Canvas 2D is not available");
     }
     this.painter = new Painter(ctx);
-    this.ground = this.paintGround();
+    this.ground = paintGround(match.layout, match.biome);
     const home =
       match.layout.bases.find((base) => base.seat === match.seat) ??
       match.layout.bases[0];
@@ -380,7 +371,7 @@ export class Scene {
     const ctx = this.painter.ctx;
     const s = this.scale;
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    ctx.fillStyle = "#2b2219";
+    ctx.fillStyle = this.match.biome.void;
     ctx.fillRect(0, 0, this.width, this.height);
     ctx.setTransform(
       s * this.ratio,
@@ -392,6 +383,11 @@ export class Scene {
     );
     const size = this.match.layout.size;
     ctx.drawImage(this.ground, 0, 0, size, size * DEPTH);
+    this.styled.draw(
+      this.painter,
+      this.match.layout,
+      this.current?.bases ?? [],
+    );
     this.effects.drawGround(this.painter);
     this.drawLanes();
     this.place(now);
@@ -782,7 +778,7 @@ export class Scene {
       const at = this.placed.get(unit.id) ?? unit;
       ctx.save();
       ctx.translate(at.x, at.y * DEPTH);
-      this.painter.shadow(unit.kind);
+      this.painter.shadow(unit.kind, tint(unit.owner));
       ctx.restore();
     }
   }
@@ -1117,110 +1113,5 @@ export class Scene {
     const unit = STATS[KINDS[base.style][base.role]].name;
     const level = `L${String(base.level)}`;
     return site === "" ? `${unit} ${level}` : `${site} · ${unit} ${level}`;
-  }
-
-  private paintGround(): HTMLCanvasElement {
-    const size = this.match.layout.size;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(size * GROUND.scale);
-    canvas.height = Math.round(size * DEPTH * GROUND.scale);
-    const ctx = canvas.getContext("2d");
-    if (ctx === null) {
-      return canvas;
-    }
-    const painter = new Painter(ctx);
-    const random = new Random(size);
-    ctx.scale(GROUND.scale, GROUND.scale);
-    ctx.fillStyle = "#3b3024";
-    ctx.fillRect(0, 0, size, size * DEPTH);
-    for (let index = 0; index < GROUND.dunes; index += 1) {
-      painter.oval({
-        x: random.range(0, size),
-        y: random.range(0, size * DEPTH),
-        rx: random.range(
-          GROUND.laneEdge + GROUND.laneEdge,
-          GROUND.clearance + GROUND.clearance,
-        ),
-        ry: random.range(GROUND.laneWidth, GROUND.laneEdge + GROUND.laneEdge),
-        fill: random.chance(1 / (1 + 1)) ? "#45372a" : "#33291f",
-        alpha: 0.5,
-      });
-    }
-    ctx.lineCap = "round";
-    for (const [a, b] of this.match.layout.lanes) {
-      const from = this.match.layout.bases[a];
-      const to = this.match.layout.bases[b];
-      if (from === undefined || to === undefined) {
-        continue;
-      }
-      painter.line({
-        ax: from.x,
-        ay: from.y * DEPTH,
-        bx: to.x,
-        by: to.y * DEPTH,
-        color: "rgba(30,22,14,0.35)",
-        width: GROUND.laneEdge,
-      });
-      painter.line({
-        ax: from.x,
-        ay: from.y * DEPTH,
-        bx: to.x,
-        by: to.y * DEPTH,
-        color: "#5a4733",
-        width: GROUND.laneWidth,
-      });
-    }
-    for (let index = 0; index < GROUND.speckles; index += 1) {
-      ctx.fillStyle = random.chance(1 / (1 + 1)) ? NOISE.light : NOISE.dark;
-      ctx.fillRect(
-        random.range(0, size),
-        random.range(0, size * DEPTH),
-        1 + random.next(),
-        1,
-      );
-    }
-    for (let index = 0; index < GROUND.ridges; index += 1) {
-      const x = random.range(0, size);
-      const y = random.range(0, size * DEPTH);
-      painter.curve({
-        ax: x,
-        ay: y,
-        cx: x + GROUND.laneWidth,
-        cy: y - GROUND.laneWidth / GROUND.laneEdge,
-        bx: x + GROUND.laneEdge + GROUND.laneWidth,
-        by: y,
-        color: "rgba(255,230,190,0.05)",
-        width: 2,
-      });
-    }
-    for (let index = 0; index < GROUND.rocks; index += 1) {
-      const x = random.range(0, size);
-      const y = random.range(0, size);
-      const clear = this.match.layout.bases.every(
-        (base) =>
-          Math.hypot(base.x - x, base.y - y) >
-          GROUND.clearance + GROUND.clearance,
-      );
-      if (clear) {
-        this.rock(
-          painter,
-          x,
-          y * DEPTH,
-          random.range(GROUND.laneWidth / (1 + 1 + 1), GROUND.laneWidth),
-        );
-      }
-    }
-    return canvas;
-  }
-
-  private rock(painter: Painter, x: number, y: number, size: number): void {
-    const ctx = painter.ctx;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(size, size);
-    painter.oval({ x: 0.3, y: 0.2, rx: 1.1, ry: 0.4, fill: "rgba(0,0,0,0.3)" });
-    painter.shape("M-1 0 L-0.6 -0.8 L0.4 -1 L1 -0.2 L0.8 0.1 Z", "#5a4a38");
-    painter.shape("M-0.6 -0.8 L0.4 -1 L0.2 -0.5 L-0.5 -0.45 Z", "#6e5c46");
-    ctx.restore();
   }
 }

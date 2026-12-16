@@ -24,6 +24,7 @@ import { tint } from "#/src/games/gears-and-goo/view/palette.ts";
 import { Scene } from "#/src/games/gears-and-goo/view/scene.ts";
 import * as Settings from "#/src/games/gears-and-goo/view/settings.ts";
 import { Cue, Sound } from "#/src/games/gears-and-goo/view/sound.ts";
+import { biomeFor } from "#/src/games/gears-and-goo/view/terrain.ts";
 import { clear, element } from "#/src/kit/dom.ts";
 import type * as Game from "#/src/kit/game.ts";
 
@@ -60,6 +61,7 @@ class Battle {
   public constructor(
     lineup: Lineup,
     private readonly seat: number,
+    seed: number,
     private readonly session: Session,
     private readonly sound: Sound,
     private readonly music: Music,
@@ -80,7 +82,7 @@ class Battle {
     );
     this.scene = new Scene(
       this.canvas,
-      { layout, lineup, seat },
+      { layout, lineup, seat, biome: biomeFor(seed) },
       sound,
       (notice) => {
         this.hud.notice(notice, performance.now());
@@ -449,7 +451,7 @@ export function start(context: Game.Context): Game.Running {
 
   const listener: Listener = {
     lineup: showSetup,
-    start: (current, seat) => {
+    start: (current, seat, seed) => {
       lineup = current;
       battle?.dispose();
       screen.hidden = true;
@@ -457,6 +459,7 @@ export function start(context: Game.Context): Game.Running {
       battle = new Battle(
         current,
         seat < 0 ? NEUTRAL : seat,
+        seed,
         session,
         sound,
         music,
