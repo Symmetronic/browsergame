@@ -23,9 +23,10 @@ Development pursues three equal goals:
 
 ## Games
 
-| Game                                         | Players | In short                                        |
-| -------------------------------------------- | ------- | ----------------------------------------------- |
-| [Fuse Blobs](src/games/fuse-blobs/README.md) | 1–8     | Bomb maze: break crates, be the last blob alive |
+| Game                                         | Players | In short                                                         |
+| -------------------------------------------- | ------- | ---------------------------------------------------------------- |
+| [Fuse Blobs](src/games/fuse-blobs/README.md) | 1–8     | Bomb maze: break crates, be the last blob alive                  |
+| [Cat Pier](src/games/cat-pier/README.md)     | 1–6     | Co-op fishing: two piers of plush cats race for the bigger catch |
 
 [docs/NEW_GAME.md](docs/NEW_GAME.md) explains how to add a game.
 
