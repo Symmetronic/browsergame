@@ -10,7 +10,7 @@ const nodePaths = (process.env.NODE_PATH || "").split(":").filter(Boolean);
 const require = createRequire(join(nodePaths[0] || here, "noop.js"));
 const esbuild = require("esbuild");
 const result = await esbuild.build({
-  entryPoints: [join(here, "main.js")],
+  entryPoints: [join(here, "src", "main.js")],
   bundle: true,
   minify: true,
   format: "iife",
