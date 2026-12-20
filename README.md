@@ -51,7 +51,7 @@ So the work to add a game does not grow with the number of games: an agent reads
 
 ### Netcode
 
-The host runs the authority, and guests connect to the host in a star over one PeerJS data channel each. The platform multiplexes it: lobby messages and each game's reliable messages share one sequence, so they arrive in order. Unordered game messages skip the reordering. Each message carries the number of its match, so messages from a finished game never reach the next one. The platform pings every second, measures latency and drops a peer that stays silent for 8 seconds.
+The host runs the authority, and guests connect to the host in a star over one PeerJS data channel each. The platform multiplexes it: lobby messages and each game's reliable messages share one sequence, so they arrive in order. Unordered game messages skip the reordering. Each message carries the number of its match, so messages from a finished game never reach the next one. The platform pings every second and measures latency. The lobby shows each guest's round trip and whether the connection runs through a relay (TURN) server. A guest that stays silent for 8 seconds or loses its connection reconnects on its own, and the host keeps its slot for 30 seconds. A guest who reloads the page returns to the same slot, recognized by a token kept for the browser tab. A join that fails retries twice and then explains whether the server, the room or the connection to the host failed. While a session runs, the screen stays awake, and pinch or double-tap zoom is blocked everywhere.
 
 ## Quick start
 

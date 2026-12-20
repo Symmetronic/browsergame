@@ -5,6 +5,8 @@ export interface Link {
   readonly send: (data: Uint8Array) => void;
   readonly onReceive: (handler: (data: Uint8Array) => void) => void;
   readonly onClose: (handler: () => void) => void;
+  readonly congested: () => boolean;
+  readonly relayed: () => Promise<boolean>;
   readonly close: () => void;
 }
 
@@ -16,6 +18,8 @@ export interface Room {
 const PEER_ID_PREFIX = "couch-arcade-";
 
 const CONNECT_TIMEOUT_MS = 15_000;
+
+const CONGESTED_BYTES = 65_536;
 
 function peerIdOf(roomCode: string): string {
   return `${PEER_ID_PREFIX}${roomCode.toLowerCase()}`;
@@ -43,6 +47,39 @@ function toBytes(data: unknown): Uint8Array | null {
     return data;
   }
   return null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+async function relayedOf(connection: RTCPeerConnection): Promise<boolean> {
+  const report = await connection.getStats();
+  const entries: Record<string, unknown>[] = [];
+  report.forEach((entry: unknown) => {
+    if (isRecord(entry)) {
+      entries.push(entry);
+    }
+  });
+  const pair = entries.find(
+    (entry) =>
+      entry["type"] === "candidate-pair" &&
+      entry["state"] === "succeeded" &&
+      entry["nominated"] === true,
+  );
+  if (pair === undefined) {
+    return false;
+  }
+  const local = entries.find(
+    (entry) => entry["id"] === pair["localCandidateId"],
+  );
+  const remote = entries.find(
+    (entry) => entry["id"] === pair["remoteCandidateId"],
+  );
+  return (
+    local?.["candidateType"] === "relay" ||
+    remote?.["candidateType"] === "relay"
+  );
 }
 
 function linkOf(connection: DataConnection, onDone: () => void): Link {
@@ -89,6 +126,16 @@ function linkOf(connection: DataConnection, onDone: () => void): Link {
     },
     onClose(handler) {
       closers.push(handler);
+    },
+    congested() {
+      return connection.dataChannel.bufferedAmount > CONGESTED_BYTES;
+    },
+    async relayed() {
+      try {
+        return await relayedOf(connection.peerConnection);
+      } catch {
+        return false;
+      }
     },
     close() {
       closers.length = 0;
@@ -142,12 +189,40 @@ export function openRoom(roomCode: string): Promise<Room> {
   });
 }
 
+class Diagnosis {
+  private readonly candidates = new Set<string>();
+  private ice = "new";
+
+  public watch(connection: RTCPeerConnection, onFailed: () => void): void {
+    connection.addEventListener("icecandidate", (event) => {
+      const type = event.candidate?.type;
+      if (type !== undefined && type !== null) {
+        this.candidates.add(type);
+      }
+    });
+    connection.addEventListener("iceconnectionstatechange", () => {
+      this.ice = connection.iceConnectionState;
+      if (this.ice === "failed") {
+        onFailed();
+      }
+    });
+  }
+
+  public text(stage: string): string {
+    const found =
+      this.candidates.size === 0 ? "none" : [...this.candidates].join(", ");
+    return `${stage} · ICE ${this.ice} · own addresses: ${found}`;
+  }
+}
+
 export function joinRoom(roomCode: string): Promise<Link> {
   const peer = new PeerJs();
+  const diagnosis = new Diagnosis();
+  let stage = "game server";
   return new Promise((resolve, reject) => {
     let settled = false;
     const timeout = setTimeout(() => {
-      fail(Failure.Unreachable);
+      fail(stage === "game server" ? Failure.Unreachable : Failure.NoPath);
     }, CONNECT_TIMEOUT_MS);
 
     function fail(failure: Failure): void {
@@ -157,13 +232,17 @@ export function joinRoom(roomCode: string): Promise<Link> {
       settled = true;
       clearTimeout(timeout);
       peer.destroy();
-      reject(new NetworkError(failure));
+      reject(new NetworkError(failure, diagnosis.text(stage)));
     }
 
     peer.on("open", () => {
+      stage = "host device";
       const connection = peer.connect(peerIdOf(roomCode), {
         reliable: false,
         serialization: "raw",
+      });
+      diagnosis.watch(connection.peerConnection, () => {
+        fail(Failure.NoPath);
       });
       connection.on("open", () => {
         settled = true;

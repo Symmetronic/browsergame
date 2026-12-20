@@ -38,7 +38,7 @@ import type * as Game from "#/src/kit/game.ts";
 
 type Net = Pick<
   Game.Context,
-  "players" | "me" | "host" | "channels" | "onLeave"
+  "players" | "me" | "host" | "channels" | "onLeave" | "onRejoin"
 >;
 
 export interface Options {
@@ -105,6 +105,9 @@ export class Session {
           }
         });
       }
+      net.onRejoin(() => {
+        this.broadcast({ type: "lobby", lobby: this.lobbyNow });
+      });
       net.onLeave((slot) => {
         this.outfits.delete(slot);
         this.setLobby({

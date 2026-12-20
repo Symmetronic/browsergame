@@ -35,6 +35,16 @@ describe("lobby", () => {
     assert.equal(again?.slot, 1);
   });
 
+  it("marks a player as away until they are back or leave", () => {
+    let state = joined(joined(Lobby.create(GAME), "Ana"), "Ben");
+
+    state = Lobby.markAway(state, 1);
+    assert.ok(Lobby.isAway(state, 1));
+    assert.ok(!Lobby.isAway(Lobby.markBack(state, 1), 1));
+    assert.deepEqual(Lobby.leave(state, 1).away, []);
+    assert.deepEqual(Lobby.markAway(state, Game.MAX_PLAYERS - 1).away, [1]);
+  });
+
   it("gives no more than eight players a slot", () => {
     assert.ok(Lobby.isFull(full()));
     assert.equal(Lobby.join(full(), "Late"), null);
@@ -88,13 +98,25 @@ describe("protocol", () => {
     });
   });
 
+  it("accepts connection quality from the host and a guest's goodbye", () => {
+    const quality = [{ slot: 1, rtt: 42, relay: true }];
+
+    assert.deepEqual(Protocol.parseHost({ type: "quality", quality }), {
+      type: "quality",
+      quality,
+    });
+    assert.deepEqual(Protocol.parseGuest({ type: "bye" }), { type: "bye" });
+  });
+
   it("rejects malformed, unknown or hostile messages", () => {
     const garbage: unknown[] = [
       null,
       "hello",
       { type: "teleport" },
       { type: "welcome", slot: Game.MAX_PLAYERS },
-      { type: "hello", name: 7, version: Protocol.VERSION },
+      { type: "hello", name: 7, version: Protocol.VERSION, token: "t" },
+      { type: "hello", name: "Ana", version: Protocol.VERSION },
+      { type: "quality", quality: [{ slot: 1, rtt: "fast", relay: false }] },
       {
         type: "lobby",
         lobby: {
@@ -118,6 +140,7 @@ describe("protocol", () => {
       type: "hello",
       name: "  <b>A very long name indeed</b>  ",
       version: Protocol.VERSION,
+      token: "tab-token",
     });
 
     assert.ok(message?.type === "hello");

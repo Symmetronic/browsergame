@@ -40,6 +40,8 @@ function endpoint(
       },
       onReceive: (handler) => receivers.push(handler),
       onClose: (handler) => closers.push(handler),
+      congested: () => false,
+      relayed: () => Promise.resolve(false),
       close() {
         closers.length = 0;
         hangUp();

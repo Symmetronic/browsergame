@@ -37,10 +37,11 @@ This page and `src/kit/` are all you need to read. Do not read other games: they
 | `channels`    | The host gets one channel per guest, a guest gets one channel to the host.           |
 | `latency()`   | A guest's round trip to the host in milliseconds, or `null`.                         |
 | `onLeave`     | Called with the slot of a player who left during the match.                          |
+| `onRejoin`    | Host only: called with the slot of a guest who reconnected. Resend the full state.   |
 | `backToLobby` | Ends the match for everyone. Only the host gets it, guests get `null`.               |
 | `leave()`     | Leaves the room and returns this player to the menu.                                 |
 
-A `Game.Channel` sends bytes: `send` is reliable and ordered, `sendUnordered` is reliable but may overtake other messages. Messages that arrive before the game calls `onMessage` wait for it. The game defines its own protocol on top; `src/kit/binary.ts` helps to encode it.
+A `Game.Channel` sends bytes: `send` is reliable and ordered, `sendUnordered` is reliable but may overtake other messages, and the platform skips it while the connection is congested. A guest whose connection drops keeps its slot for 30 seconds. Messages sent meanwhile are lost, and the guest may come back with a freshly loaded game, so the host resends everything that guest needs in `onRejoin`. Messages that arrive before the game calls `onMessage` wait for it. The game defines its own protocol on top; `src/kit/binary.ts` helps to encode it.
 
 `Running.dispose()` must undo everything `start` did: remove elements and listeners, stop timers and animation frames, close audio. The platform calls it when the match ends, when the host leaves and when this player leaves.
 

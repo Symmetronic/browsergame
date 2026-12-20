@@ -2,10 +2,12 @@ import * as Game from "#/src/kit/game.ts";
 import * as Failure from "#/src/platform/failure.ts";
 import * as Guest from "#/src/platform/guest.ts";
 import * as Host from "#/src/platform/host.ts";
+import type { Link } from "#/src/platform/peer.ts";
 import * as Session from "#/src/platform/session.ts";
 import { createRoom, ManualClock, type Wire } from "#/tests/utils/network.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const FRAME_MS = 16;
 
@@ -37,15 +39,29 @@ const STALE = 6;
 
 const FRESH = 7;
 
+interface Seat {
+  readonly session: Session.Session;
+  wire: Wire;
+}
+
+interface JoinOptions {
+  readonly name?: string;
+  readonly token?: string;
+  readonly reconnects?: boolean;
+}
+
 interface Table {
   readonly clock: ManualClock;
   readonly host: Session.Session;
-  readonly guests: { session: Session.Session; wire: Wire }[];
+  readonly guests: Seat[];
   readonly endings: (session: Session.Session) => readonly Session.Ending[];
   readonly join: (name?: string) => Session.Session;
+  readonly joinWith: (options: JoinOptions) => Session.Session;
   readonly run: (milliseconds: number) => void;
   readonly roomClosed: () => boolean;
 }
+
+let tokens = 0;
 
 async function table(): Promise<Table> {
   const clock = new ManualClock();
@@ -58,7 +74,7 @@ async function table(): Promise<Table> {
     roomCode: () => ROOM,
   });
   await controls(host).invite();
-  const guests: { session: Session.Session; wire: Wire }[] = [];
+  const guests: Seat[] = [];
   const endings = new Map<Session.Session, Session.Ending[]>();
   function run(milliseconds: number): void {
     for (let elapsed = 0; elapsed < milliseconds; elapsed += FRAME_MS) {
@@ -70,29 +86,47 @@ async function table(): Promise<Table> {
       }
     }
   }
+  function joinWith(options: JoinOptions): Session.Session {
+    tokens += 1;
+    const first = room.connect();
+    const reconnect = (): Promise<Link> => {
+      if (options.reconnects === false) {
+        return Promise.reject(
+          new Failure.NetworkError(Failure.Failure.Unreachable),
+        );
+      }
+      const next = room.connect();
+      const entry = guests.find((guest) => guest.session === session);
+      if (entry !== undefined) {
+        entry.wire = next;
+      }
+      return Promise.resolve(next.guest);
+    };
+    const session = Guest.create({
+      name: options.name ?? "Guest",
+      link: first.guest,
+      roomCode: ROOM,
+      token: options.token ?? `token-${String(tokens)}`,
+      clock: clock.now,
+      reconnect,
+    });
+    const ended: Session.Ending[] = [];
+    endings.set(session, ended);
+    session.onEvent((event) => {
+      if (event.type === "ended") {
+        ended.push(event.ending);
+      }
+    });
+    guests.push({ session, wire: first });
+    run(FRAME_MS * JOIN_FRAMES);
+    return session;
+  }
   return {
     clock,
     host,
     guests,
-    join(name = "Guest") {
-      const wire = room.connect();
-      const session = Guest.create({
-        name,
-        link: wire.guest,
-        roomCode: ROOM,
-        clock: clock.now,
-      });
-      const ended: Session.Ending[] = [];
-      endings.set(session, ended);
-      session.onEvent((event) => {
-        if (event.type === "ended") {
-          ended.push(event.ending);
-        }
-      });
-      guests.push({ session, wire });
-      run(FRAME_MS * JOIN_FRAMES);
-      return session;
-    },
+    join: (name) => joinWith(name === undefined ? {} : { name }),
+    joinWith,
     run,
     endings: (session) => endings.get(session) ?? [],
     roomClosed: room.closed,
@@ -301,14 +335,104 @@ describe("online lobby", () => {
     );
   });
 
-  it("drops a guest who stops answering", async () => {
+  it("keeps the place of a guest who stops answering, then frees it", async () => {
     const game = await table();
     game.join();
     game.guests.length = 0;
 
     game.run(Session.TIMEOUT_MS + ONE_SECOND);
 
+    assert.deepEqual(game.host.lobby().away, [FIRST_GUEST]);
+    assert.deepEqual(game.host.trouble(game.clock.now()), {
+      kind: "waiting",
+      names: ["Guest"],
+    });
+
+    game.run(Session.RESERVE_MS);
+
     assert.equal(game.host.lobby().players.length, 1);
+    assert.deepEqual(game.host.lobby().away, []);
+  });
+
+  it("brings a guest back into the running game after a dropped connection", async () => {
+    const game = await table();
+    const guest = game.join("Mika");
+    controls(game.host).start();
+    game.run(FRAME_MS);
+    const before = matchOf(guest);
+    const left: number[] = [];
+    const rejoined: number[] = [];
+    matchOf(game.host).onLeave((slot) => left.push(slot));
+    matchOf(game.host).onRejoin((slot) => rejoined.push(slot));
+
+    game.guests[0]?.wire.cut();
+    game.run(FRAME_MS);
+
+    assert.deepEqual(game.host.lobby().away, [FIRST_GUEST]);
+    assert.equal(guest.trouble(game.clock.now())?.kind, "reconnecting");
+
+    await Promise.resolve();
+    game.run(FRAME_MS * JOIN_FRAMES);
+
+    assert.equal(guest.me(), FIRST_GUEST);
+    assert.equal(guest.match(), before);
+    assert.equal(guest.trouble(game.clock.now()), null);
+    assert.deepEqual(game.host.lobby().away, []);
+    assert.deepEqual(rejoined, [FIRST_GUEST]);
+    assert.deepEqual(left, []);
+    const received = inbox(channelTo(matchOf(guest), HOST));
+    channelTo(matchOf(game.host), FIRST_GUEST).send(Uint8Array.of(FRESH));
+    game.run(FRAME_MS);
+    assert.deepEqual(received, [FRESH]);
+  });
+
+  it("gives up and frees the place when the guest can't reconnect in time", async () => {
+    const game = await table();
+    const guest = game.joinWith({ reconnects: false });
+    controls(game.host).start();
+    game.run(FRAME_MS);
+    const left: number[] = [];
+    matchOf(game.host).onLeave((slot) => left.push(slot));
+
+    game.guests[0]?.wire.cut();
+    for (let second = 0; second <= Session.RESERVE_MS / ONE_SECOND; second++) {
+      game.run(ONE_SECOND);
+      await Promise.resolve();
+    }
+
+    assert.deepEqual(game.endings(guest), [Session.Ending.ConnectionLost]);
+    assert.deepEqual(left, [FIRST_GUEST]);
+    assert.equal(game.host.lobby().players.length, 1);
+  });
+
+  it("recognizes a reloaded guest by its token and gives back the same place", async () => {
+    const game = await table();
+    game.joinWith({ name: "Mika", token: "same-tab" });
+    game.join("Other");
+
+    const reloaded = game.joinWith({ name: "Mika", token: "same-tab" });
+
+    assert.equal(reloaded.me(), FIRST_GUEST);
+    assert.deepEqual(
+      game.host.lobby().players.map((entry) => entry.slot),
+      [HOST, FIRST_GUEST, SECOND_GUEST],
+    );
+  });
+
+  it("shares every guest's round trip with everyone", async () => {
+    const game = await table();
+    const guest = game.join();
+    game.join();
+
+    game.run(ONE_SECOND * PING_SECONDS + Session.QUALITY_EVERY_MS);
+
+    for (const session of [game.host, guest]) {
+      assert.deepEqual(
+        session.quality().map((entry) => entry.slot),
+        [FIRST_GUEST, SECOND_GUEST],
+      );
+      assert.ok(session.quality().every((entry) => entry.rtt !== null));
+    }
   });
 
   it("measures the round trip to the host", async () => {
@@ -326,6 +450,7 @@ describe("online lobby", () => {
 
     game.host.leave();
     game.run(FRAME_MS);
+    await sleep(Session.BYE_MS);
 
     assert.deepEqual(game.endings(guest), [Session.Ending.HostLeft]);
     assert.ok(game.roomClosed());
