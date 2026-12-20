@@ -19,6 +19,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 const PRECISION = 1e-3;
+const CENTIMETER = 1e-2;
+const FISH_IN_LAKE = 18;
+const SNAPSHOT_BUDGET = 400;
 const ROUND = 2;
 const TIME_LEFT = 61.23456;
 const SCORE = 9;
@@ -65,18 +68,42 @@ const SNAPSHOT: Snapshot = {
 describe("cat pier protocol", () => {
   it("round-trips snapshots with rounded numbers", () => {
     const message = decodeHost(
-      encodeHost({ type: "snapshot", snapshot: SNAPSHOT }),
+      encodeHost({ type: "snapshot", snapshot: SNAPSHOT, withFish: true }),
     );
     assert.ok(message?.type === "snapshot");
     const [pier] = message.snapshot.piers;
     const [fish] = message.snapshot.fish;
     assert.equal(message.snapshot.phase, Phase.Fishing);
-    assert.ok(Math.abs(message.snapshot.timeLeft - TIME_LEFT) < PRECISION);
+    assert.ok(Math.abs(message.snapshot.timeLeft - TIME_LEFT) < CENTIMETER);
     assert.equal(pier?.step, Step.Fight);
     assert.deepEqual(pier.owned, [Item.Lure]);
-    assert.ok(Math.abs((pier.bob?.x ?? 0) - X) < PRECISION);
+    assert.ok(Math.abs((pier.bob?.x ?? 0) - X) < CENTIMETER);
+    assert.ok(Math.abs(pier.look.yaw - X) < PRECISION);
     assert.equal(fish?.hooked, true);
-    assert.ok(Math.abs(fish.z - Z) < PRECISION);
+    assert.ok(Math.abs(fish.z - Z) < CENTIMETER);
+  });
+
+  it("sends fish only when asked and stays small with a full lake", () => {
+    const [fish] = SNAPSHOT.fish;
+    assert.ok(fish);
+    const full: Snapshot = {
+      ...SNAPSHOT,
+      piers: [...SNAPSHOT.piers, ...SNAPSHOT.piers],
+      fish: Array.from({ length: FISH_IN_LAKE }, (_, id) => ({ ...fish, id })),
+    };
+    const withFish = encodeHost({
+      type: "snapshot",
+      snapshot: full,
+      withFish: true,
+    });
+    const without = decodeHost(
+      encodeHost({ type: "snapshot", snapshot: full, withFish: false }),
+    );
+    assert.ok(withFish.length < SNAPSHOT_BUDGET);
+    assert.ok(without?.type === "snapshot");
+    assert.equal(without.withFish, false);
+    assert.deepEqual(without.snapshot.fish, []);
+    assert.equal(without.snapshot.piers.length, full.piers.length);
   });
 
   it("round-trips events and lobby state", () => {

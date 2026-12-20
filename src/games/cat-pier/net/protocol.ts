@@ -13,14 +13,15 @@ import {
   type PierView,
   type Snapshot,
 } from "#/src/games/cat-pier/game/events.ts";
-import type { Look, Point } from "#/src/games/cat-pier/game/lake.ts";
-import { isItem, type Item } from "#/src/games/cat-pier/game/shop.ts";
+import type { Look } from "#/src/games/cat-pier/game/lake.ts";
+import { isItem, Item } from "#/src/games/cat-pier/game/shop.ts";
 import { TEAMS, Voice, type Team } from "#/src/games/cat-pier/game/tuning.ts";
 import {
   ROLES,
   type Role,
   type Seat,
 } from "#/src/games/cat-pier/session/roles.ts";
+import * as Binary from "#/src/kit/binary.ts";
 
 export interface Lobby {
   readonly seats: readonly Seat[];
@@ -54,7 +55,11 @@ export type GuestMessage =
 
 export type HostMessage =
   | { readonly type: "lobby"; readonly lobby: Lobby }
-  | { readonly type: "snapshot"; readonly snapshot: Snapshot }
+  | {
+      readonly type: "snapshot";
+      readonly snapshot: Snapshot;
+      readonly withFish: boolean;
+    }
   | { readonly type: "event"; readonly event: MatchEvent }
   | { readonly type: "pong"; readonly id: number; readonly host: number };
 
@@ -70,8 +75,6 @@ function oneOf<T>(values: readonly T[]): (value: unknown) => value is T {
 
 const isTeam = oneOf(TEAMS);
 const isRole = oneOf(ROLES);
-const isPhase = oneOf(Object.values(Phase));
-const isStep = oneOf(Object.values(Step));
 const isSound = oneOf(Object.values(Sound));
 const isVoice = oneOf(Object.values(Voice));
 const isJudgement = oneOf(Object.values(Judgement));
@@ -139,24 +142,6 @@ class Fields {
   }
 }
 
-function numbers(value: unknown, length: number): number[] {
-  if (!Array.isArray(value) || value.length !== length) {
-    throw new Invalid();
-  }
-  return value.map((v) => {
-    if (typeof v !== "number" || !Number.isFinite(v)) {
-      throw new Invalid();
-    }
-    return v;
-  });
-}
-
-const PRECISION = 1000;
-
-function round(value: number): number {
-  return Math.round(value * PRECISION) / PRECISION;
-}
-
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -173,91 +158,205 @@ function readLook(value: unknown): Look {
   return { yaw: f.num("yaw"), pitch: f.num("pitch") };
 }
 
-function readPoint(value: unknown): Point {
-  const [x = 0, y = 0, z = 0] = numbers(value, PAIR_POINT);
-  return { x, y, z };
+const SNAPSHOT_TAG = 1;
+const SIGNED = 32768;
+const U16_MAX = 65535;
+const POSITION = 100;
+const ANGLE = 10000;
+const FRACTION = 1000;
+const SECONDS = 100;
+const PHASES: readonly Phase[] = Object.values(Phase);
+const STEPS: readonly Step[] = Object.values(Step);
+const ITEMS: readonly Item[] = Object.values(Item);
+
+class Packer {
+  public readonly writer = new Binary.Writer();
+
+  public u8(value: number): void {
+    this.writer.u8(value);
+  }
+
+  public u16(value: number, scale = 1): void {
+    this.writer.u16(clamp(Math.round(value * scale)));
+  }
+
+  public s16(value: number, scale: number): void {
+    this.writer.u16(clamp(Math.round(value * scale) + SIGNED));
+  }
+
+  public angle(value: number): void {
+    this.s16(Math.atan2(Math.sin(value), Math.cos(value)), ANGLE);
+  }
+
+  public flag(value: boolean): void {
+    this.writer.u8(value ? 1 : 0);
+  }
+
+  public index<T>(list: readonly T[], value: T): void {
+    this.writer.u8(Math.max(0, list.indexOf(value)));
+  }
 }
 
-const PAIR_POINT = 3;
-const FISH_FIELDS = 8;
+class Unpacker {
+  private readonly reader: Binary.Reader;
 
-function writePier(p: PierView): unknown {
+  public constructor(data: Uint8Array) {
+    this.reader = new Binary.Reader(data);
+  }
+
+  public u8(): number {
+    return this.reader.u8();
+  }
+
+  public u16(scale = 1): number {
+    return this.reader.u16() / scale;
+  }
+
+  public s16(scale: number): number {
+    return (this.reader.u16() - SIGNED) / scale;
+  }
+
+  public flag(): boolean {
+    return this.reader.u8() === 1;
+  }
+
+  public pick<T>(list: readonly T[]): T {
+    const value = list[this.reader.u8()];
+    if (value === undefined) {
+      throw new Invalid();
+    }
+    return value;
+  }
+}
+
+function clamp(value: number): number {
+  return Math.min(U16_MAX, Math.max(0, value));
+}
+
+function packPier(out: Packer, p: PierView): void {
+  out.index(TEAMS, p.team);
+  out.index(STEPS, p.step);
+  out.angle(p.look.yaw);
+  out.angle(p.look.pitch);
+  out.flag(p.bob !== null);
+  if (p.bob !== null) {
+    out.s16(p.bob.x, POSITION);
+    out.s16(p.bob.y, POSITION);
+    out.s16(p.bob.z, POSITION);
+  }
+  out.s16(p.hooked, 1);
+  out.u16(p.tension, FRACTION);
+  out.u16(p.progress, FRACTION);
+  out.flag(p.onFish);
+  out.s16(p.pending, 1);
+  out.u16(p.score);
+  out.u16(p.count);
+  out.u16(p.yarn);
+  out.u8(p.owned.length);
+  for (const item of p.owned) {
+    out.index(ITEMS, item);
+  }
+  out.flag(p.ready);
+}
+
+function unpackPier(input: Unpacker): PierView {
+  const team = input.pick(TEAMS);
+  const step = input.pick(STEPS);
+  const look = { yaw: input.s16(ANGLE), pitch: input.s16(ANGLE) };
+  const bob = input.flag()
+    ? {
+        x: input.s16(POSITION),
+        y: input.s16(POSITION),
+        z: input.s16(POSITION),
+      }
+    : null;
+  const hooked = input.s16(1);
+  const tension = input.u16(FRACTION);
+  const progress = input.u16(FRACTION);
+  const onFish = input.flag();
+  const pending = input.s16(1);
+  const score = input.u16();
+  const count = input.u16();
+  const yarn = input.u16();
+  const owned = Array.from({ length: input.u8() }, () => input.pick(ITEMS));
+  const ready = input.flag();
   return {
-    ...p,
-    look: { yaw: round(p.look.yaw), pitch: round(p.look.pitch) },
-    bob:
-      p.bob === null ? null : [round(p.bob.x), round(p.bob.y), round(p.bob.z)],
-    tension: round(p.tension),
-    progress: round(p.progress),
+    team,
+    step,
+    look,
+    bob,
+    hooked,
+    tension,
+    progress,
+    onFish,
+    pending,
+    score,
+    count,
+    yarn,
+    owned,
+    ready,
   };
 }
 
-function readPier(value: unknown): PierView {
-  const f = new Fields(value);
-  const bob = f.raw("bob");
+function packFish(out: Packer, fish: FishView): void {
+  out.u16(fish.id);
+  out.u8(fish.species);
+  out.s16(fish.x, POSITION);
+  out.s16(fish.y, POSITION);
+  out.s16(fish.z, POSITION);
+  out.angle(fish.yaw);
+  out.angle(fish.pitch);
+  out.flag(fish.hooked);
+}
+
+function unpackFish(input: Unpacker): FishView {
   return {
-    team: f.of("team", isTeam),
-    step: f.of("step", isStep),
-    look: readLook(f.raw("look")),
-    bob: bob === null ? null : readPoint(bob),
-    hooked: f.num("hooked"),
-    tension: f.num("tension"),
-    progress: f.num("progress"),
-    onFish: f.bool("onFish"),
-    pending: f.num("pending"),
-    score: f.num("score"),
-    count: f.num("count"),
-    yarn: f.num("yarn"),
-    owned: f.list("owned").filter(isItem),
-    ready: f.bool("ready"),
+    id: input.u16(),
+    species: input.u8(),
+    x: input.s16(POSITION),
+    y: input.s16(POSITION),
+    z: input.s16(POSITION),
+    yaw: input.s16(ANGLE),
+    pitch: input.s16(ANGLE),
+    hooked: input.flag(),
   };
 }
 
-function writeFish(fish: FishView): number[] {
-  return [
-    fish.id,
-    fish.species,
-    round(fish.x),
-    round(fish.y),
-    round(fish.z),
-    round(fish.yaw),
-    round(fish.pitch),
-    fish.hooked ? 1 : 0,
-  ];
+function packSnapshot(snapshot: Snapshot, withFish: boolean): Uint8Array {
+  const out = new Packer();
+  out.u8(SNAPSHOT_TAG);
+  out.index(PHASES, snapshot.phase);
+  out.u8(snapshot.round);
+  out.u16(snapshot.timeLeft, SECONDS);
+  out.u8(snapshot.piers.length);
+  for (const pier of snapshot.piers) {
+    packPier(out, pier);
+  }
+  out.flag(withFish);
+  if (withFish) {
+    out.u8(snapshot.fish.length);
+    for (const fish of snapshot.fish) {
+      packFish(out, fish);
+    }
+  }
+  return out.writer.finish();
 }
 
-function readFish(value: unknown): FishView {
-  const [
-    id = 0,
-    species = 0,
-    x = 0,
-    y = 0,
-    z = 0,
-    yaw = 0,
-    pitch = 0,
-    hooked = 0,
-  ] = numbers(value, FISH_FIELDS);
-  return { id, species, x, y, z, yaw, pitch, hooked: hooked === 1 };
-}
-
-function writeSnapshot(snapshot: Snapshot): unknown {
+function unpackSnapshot(data: Uint8Array): HostMessage {
+  const input = new Unpacker(data);
+  input.u8();
+  const phase = input.pick(PHASES);
+  const round = input.u8();
+  const timeLeft = input.u16(SECONDS);
+  const piers = Array.from({ length: input.u8() }, () => unpackPier(input));
+  const withFish = input.flag();
+  const fish = withFish
+    ? Array.from({ length: input.u8() }, () => unpackFish(input))
+    : [];
   return {
-    phase: snapshot.phase,
-    round: snapshot.round,
-    timeLeft: round(snapshot.timeLeft),
-    piers: snapshot.piers.map(writePier),
-    fish: snapshot.fish.map(writeFish),
-  };
-}
-
-function readSnapshot(value: unknown): Snapshot {
-  const f = new Fields(value);
-  return {
-    phase: f.of("phase", isPhase),
-    round: f.num("round"),
-    timeLeft: f.num("timeLeft"),
-    piers: f.list("piers").map(readPier),
-    fish: f.list("fish").map(readFish),
+    type: "snapshot",
+    snapshot: { phase, round, timeLeft, piers, fish },
+    withFish,
   };
 }
 
@@ -340,10 +439,7 @@ function readLobby(value: unknown): Lobby {
 
 export function encodeHost(message: HostMessage): Uint8Array {
   if (message.type === "snapshot") {
-    return encode({
-      type: message.type,
-      snapshot: writeSnapshot(message.snapshot),
-    });
+    return packSnapshot(message.snapshot, message.withFish);
   }
   return encode(message);
 }
@@ -354,13 +450,14 @@ export function encodeGuest(message: GuestMessage): Uint8Array {
 
 export function decodeHost(data: Uint8Array): HostMessage | null {
   try {
+    if (data[0] === SNAPSHOT_TAG) {
+      return unpackSnapshot(data);
+    }
     const f = new Fields(parse(data));
     const type = f.str("type");
     switch (type) {
       case "lobby":
         return { type, lobby: readLobby(f.raw("lobby")) };
-      case "snapshot":
-        return { type, snapshot: readSnapshot(f.raw("snapshot")) };
       case "event":
         return { type, event: readEvent(f.raw("event")) };
       case "pong":
