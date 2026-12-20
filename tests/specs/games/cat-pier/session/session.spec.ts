@@ -20,7 +20,7 @@ const ONE_SECOND_FRAMES = MS / FRAME_MS;
 const LOOK = { yaw: 0.5, pitch: -0.3 };
 const PRECISION = 1e-3;
 const BYTES_PER_KILOBYTE = 1024;
-const MAX_KILOBYTES_PER_SECOND = 24;
+const MAX_KILOBYTES_PER_SECOND = 3;
 const HALF = 0.5;
 const ROUND_TRIP = 2;
 

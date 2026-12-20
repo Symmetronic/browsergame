@@ -12,7 +12,7 @@ export enum Role {
 
 export type Net = Pick<
   Game.Context,
-  "players" | "me" | "host" | "channels" | "onLeave" | "latency"
+  "players" | "me" | "host" | "channels" | "onLeave" | "onRejoin" | "latency"
 >;
 
 export interface View {

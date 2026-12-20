@@ -35,6 +35,14 @@ class Guest {
     return this.connection.slot;
   }
 
+  public reset(): void {
+    this.processed = NEVER;
+    this.acked = NEVER;
+    this.queue = [];
+    this.lastQueued = NEVER;
+    this.knownRound = NEVER;
+  }
+
   public learnsRound(round: number): boolean {
     if (this.knownRound === round) {
       return false;
@@ -114,6 +122,9 @@ class Host implements Session.Session {
     }
     net.onLeave((slot) => {
       this.drop(slot);
+    });
+    net.onRejoin((slot) => {
+      this.rejoin(slot);
     });
     this.controls = {
       addBot: (difficulty) => {
@@ -421,6 +432,23 @@ class Host implements Session.Session {
   private shareEmote(slot: number, emote: number): void {
     this.broadcast({ type: "emote", slot, emote });
     this.emit({ type: "emote", slot, emote });
+  }
+
+  private rejoin(slot: number): void {
+    for (const guest of this.guests) {
+      if (guest.slot !== slot) {
+        continue;
+      }
+      guest.reset();
+      guest.connection.send({
+        type: "setup",
+        setup: this.setupState,
+        playing: this.match !== null,
+      });
+      if (this.match !== null) {
+        this.sendRound(guest, this.match);
+      }
+    }
   }
 
   private drop(slot: number): void {

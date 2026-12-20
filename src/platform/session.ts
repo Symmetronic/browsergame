@@ -15,7 +15,19 @@ export enum Ending {
 
 export type Event =
   | { readonly type: "lobby" }
+  | { readonly type: "quality" }
   | { readonly type: "ended"; readonly ending: Ending };
+
+export interface Quality {
+  readonly slot: number;
+  readonly rtt: number | null;
+  readonly relay: boolean;
+}
+
+export type Trouble =
+  | { readonly kind: "quiet" }
+  | { readonly kind: "reconnecting"; readonly left: number }
+  | { readonly kind: "waiting"; readonly names: readonly string[] };
 
 export interface Match {
   readonly number: number;
@@ -25,6 +37,7 @@ export interface Match {
   readonly host: number;
   readonly channels: readonly Game.Channel[];
   readonly onLeave: (handler: (slot: number) => void) => void;
+  readonly onRejoin: (handler: (slot: number) => void) => void;
   readonly backToLobby: (() => void) | null;
 }
 
@@ -41,6 +54,8 @@ export interface Session {
   readonly me: () => number | null;
   readonly lobby: () => Lobby.State;
   readonly latency: () => number | null;
+  readonly quality: () => readonly Quality[];
+  readonly trouble: (now: number) => Trouble | null;
   readonly match: () => Match | null;
   readonly onEvent: (handler: (event: Event) => void) => void;
   readonly advance: (now: number) => void;
@@ -50,6 +65,16 @@ export interface Session {
 export const PING_EVERY_MS = 1000;
 
 export const TIMEOUT_MS = 8000;
+
+export const QUIET_MS = 2500;
+
+export const RESERVE_MS = 30_000;
+
+export const RETRY_MS = 2000;
+
+export const QUALITY_EVERY_MS = 2000;
+
+export const BYE_MS = 250;
 
 const MAX_QUEUED = 1024;
 
@@ -98,6 +123,7 @@ export class MatchLink {
   public readonly match: Match;
   private readonly inboxes = new Map<number, Inbox>();
   private readonly leaveHandlers: ((slot: number) => void)[] = [];
+  private readonly rejoinHandlers: ((slot: number) => void)[] = [];
   private readonly gone = new Set<number>();
   private open = true;
 
@@ -115,6 +141,9 @@ export class MatchLink {
       channels,
       onLeave: (handler) => {
         this.leaveHandlers.push(handler);
+      },
+      onRejoin: (handler) => {
+        this.rejoinHandlers.push(handler);
       },
       backToLobby: options.backToLobby,
     };
@@ -136,6 +165,19 @@ export class MatchLink {
     }
     this.gone.add(slot);
     for (const handler of this.leaveHandlers) {
+      handler(slot);
+    }
+  }
+
+  public rejoined(slot: number): void {
+    if (
+      !this.open ||
+      this.gone.has(slot) ||
+      !this.match.players.some((entry) => entry.slot === slot)
+    ) {
+      return;
+    }
+    for (const handler of this.rejoinHandlers) {
       handler(slot);
     }
   }

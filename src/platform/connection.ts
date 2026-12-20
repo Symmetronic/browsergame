@@ -11,6 +11,7 @@ export interface Connection {
   readonly onGame: (handler: (match: number, data: Uint8Array) => void) => void;
   readonly onClose: (handler: () => void) => void;
   readonly lastHeard: () => number;
+  readonly relayed: () => Promise<boolean>;
   readonly close: () => void;
 }
 
@@ -109,6 +110,9 @@ export function create(link: Peer.Link, clock: Clock): Connection {
       link.send(writer.finish());
     },
     sendGameUnordered(match, data) {
+      if (link.congested()) {
+        return;
+      }
       const writer = new Binary.Writer();
       writer.u8(UNORDERED_GAME_FRAME);
       writer.u32(match);
@@ -123,6 +127,7 @@ export function create(link: Peer.Link, clock: Clock): Connection {
     },
     onClose: link.onClose,
     lastHeard: () => heard,
+    relayed: link.relayed,
     close: link.close,
   };
 }

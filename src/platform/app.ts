@@ -1,5 +1,6 @@
 import * as Dom from "#/src/kit/dom.ts";
 import type * as Game from "#/src/kit/game.ts";
+import * as Device from "#/src/platform/device.ts";
 import * as Failure from "#/src/platform/failure.ts";
 import * as Guest from "#/src/platform/guest.ts";
 import * as Host from "#/src/platform/host.ts";
@@ -13,6 +14,8 @@ const ROOM_PARAMETER = "room";
 
 const BACKGROUND_TICK_MS = 100;
 
+const JOIN_TRIES = 3;
+
 const ENDING_TEXT: Readonly<Record<Session.Ending, string>> = {
   [Session.Ending.HostLeft]: "The host left.",
   [Session.Ending.RoomFull]: "That room is full.",
@@ -22,8 +25,12 @@ const ENDING_TEXT: Readonly<Record<Session.Ending, string>> = {
 
 const FAILURE_TEXT: Readonly<Record<Failure.Failure, string>> = {
   [Failure.Failure.RoomTaken]: "Couldn't create a room. Try again!",
-  [Failure.Failure.RoomNotFound]: "No room with that code.",
-  [Failure.Failure.Unreachable]: "Couldn't reach the server.",
+  [Failure.Failure.RoomNotFound]:
+    "No room with that code. Check the code or ask the host for a new invite.",
+  [Failure.Failure.Unreachable]:
+    "Couldn't reach the game server. Check your internet connection and try again.",
+  [Failure.Failure.NoPath]:
+    "Found the room, but couldn't connect to the host's device. Turn off VPNs, avoid guest Wi-Fi, or join the host's phone hotspot, then try again.",
 };
 
 interface Running {
@@ -47,6 +54,7 @@ class App {
   private screen: HTMLElement | null = null;
   private running: Running | null = null;
   private inviting = false;
+  private readonly awake = new Device.KeepAwake();
   private readonly shell = Dom.element("div", { className: "arcade" });
 
   public constructor(
@@ -57,14 +65,36 @@ class App {
   }
 
   public run(): void {
+    Device.preventZoom();
     setInterval(() => {
-      this.session?.advance(performance.now());
+      this.tick();
     }, BACKGROUND_TICK_MS);
-    const code = this.takeRoomFromLink();
+    document.addEventListener("visibilitychange", () => {
+      this.tick();
+    });
+    const code =
+      this.takeRoomFromLink() ?? Profile.recentRoom(Session.RESERVE_MS);
     if (code === null) {
       this.showMenu(null);
     } else {
       this.join(code);
+    }
+  }
+
+  private tick(): void {
+    const session = this.session;
+    const now = performance.now();
+    session?.advance(now);
+    if (this.session !== session) {
+      return;
+    }
+    this.awake.set(session !== null);
+    Screens.banner(session?.trouble(now) ?? null);
+    if (session?.role === Session.Role.Guest) {
+      const code = session.roomCode();
+      if (code !== null) {
+        Profile.rememberRoom(code);
+      }
     }
   }
 
@@ -86,12 +116,18 @@ class App {
     }
   }
 
-  private showMenu(roomCode: string | null): void {
+  private showMenu(
+    roomCode: string | null,
+    notice: Screens.Notice | null = null,
+  ): void {
     this.stopGame();
+    this.awake.set(false);
+    Screens.banner(null);
     this.show(
       Screens.menu({
         name: this.name,
         roomCode,
+        notice,
         onName: (name) => {
           this.name = name;
           Profile.saveName(name);
@@ -127,12 +163,21 @@ class App {
 
   private join(roomCode: string): void {
     this.attempt++;
-    const attempt = this.attempt;
+    this.tryJoin(roomCode, this.attempt, 1);
+  }
+
+  private tryJoin(roomCode: string, attempt: number, round: number): void {
     this.show(
-      Screens.connecting(`Joining room ${roomCode}…`, () => {
-        this.attempt++;
-        this.showMenu(null);
-      }),
+      Screens.connecting(
+        round === 1
+          ? `Joining room ${roomCode}…`
+          : `Joining room ${roomCode}… (try ${String(round)} of ${String(JOIN_TRIES)})`,
+        () => {
+          this.attempt++;
+          Profile.forgetRoom();
+          this.showMenu(null);
+        },
+      ),
     );
     Peer.joinRoom(roomCode).then(
       (link) => {
@@ -145,15 +190,22 @@ class App {
             name: this.name,
             link,
             roomCode,
+            token: Profile.token(),
             clock: () => performance.now(),
+            reconnect: () => Peer.joinRoom(roomCode),
           }),
         );
       },
       (error: unknown) => {
-        if (attempt === this.attempt) {
-          Screens.toast(failureText(error));
-          this.showMenu(roomCode);
+        if (attempt !== this.attempt) {
+          return;
         }
+        if (round < JOIN_TRIES && retryable(error)) {
+          this.tryJoin(roomCode, attempt, round + 1);
+          return;
+        }
+        Profile.forgetRoom();
+        this.showMenu(roomCode, noticeOf(error));
       },
     );
   }
@@ -167,8 +219,13 @@ class App {
       }
       if (event.type === "ended") {
         this.session = null;
+        Profile.forgetRoom();
         Screens.toast(ENDING_TEXT[event.ending]);
         this.showMenu(null);
+        return;
+      }
+      if (event.type === "quality") {
+        Screens.showQuality(this.screen, session.lobby(), session.quality());
         return;
       }
       this.refresh(session);
@@ -195,6 +252,7 @@ class App {
     this.show(
       Screens.lobby({
         lobby: session.lobby(),
+        quality: session.quality(),
         me: session.me(),
         roomCode: session.roomCode(),
         games: this.games,
@@ -243,6 +301,7 @@ class App {
           channels: match.channels,
           latency: () => session.latency(),
           onLeave: match.onLeave,
+          onRejoin: match.onRejoin,
           backToLobby: match.backToLobby,
           leave: () => {
             this.leave();
@@ -312,11 +371,32 @@ class App {
 
   private leave(): void {
     this.stopGame();
+    Profile.forgetRoom();
     this.session?.leave();
     this.session = null;
     this.attempt++;
     this.showMenu(null);
   }
+}
+
+function retryable(error: unknown): boolean {
+  return (
+    error instanceof Failure.NetworkError &&
+    error.failure !== Failure.Failure.RoomNotFound
+  );
+}
+
+function noticeOf(error: unknown): Screens.Notice {
+  return error instanceof Failure.NetworkError
+    ? {
+        text: FAILURE_TEXT[error.failure],
+        detail:
+          error.detail === null ||
+          error.failure === Failure.Failure.RoomNotFound
+            ? null
+            : `Details: ${error.detail}`,
+      }
+    : { text: "Something went wrong.", detail: null };
 }
 
 function failureText(error: unknown): string {

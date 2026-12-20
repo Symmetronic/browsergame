@@ -20,6 +20,7 @@ export interface Context {
   readonly channels: readonly Channel[];
   readonly latency: () => number | null;
   readonly onLeave: (handler: (slot: number) => void) => void;
+  readonly onRejoin: (handler: (slot: number) => void) => void;
   readonly backToLobby: (() => void) | null;
   readonly leave: () => void;
 }

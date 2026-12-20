@@ -2,7 +2,7 @@ import type * as Game from "#/src/kit/game.ts";
 
 type Net = Pick<
   Game.Context,
-  "players" | "me" | "host" | "channels" | "onLeave" | "latency"
+  "players" | "me" | "host" | "channels" | "onLeave" | "onRejoin" | "latency"
 >;
 
 export interface GameNetwork {
@@ -10,6 +10,7 @@ export interface GameNetwork {
   readonly flush: () => void;
   readonly bytesTo: (slot: number) => number;
   readonly leave: (slot: number) => void;
+  readonly rejoin: (slot: number) => void;
 }
 
 interface Endpoint {
@@ -26,6 +27,7 @@ export function createGameNetwork(
   const received = new Map<number, number>();
   const gone = new Set<number>();
   const leaveHandlers = new Map<number, ((slot: number) => void)[]>();
+  const rejoinHandlers = new Map<number, ((slot: number) => void)[]>();
   const channels = new Map<number, Game.Channel[]>();
 
   function endpoint(from: number, to: number): Endpoint {
@@ -65,6 +67,7 @@ export function createGameNetwork(
   for (const player of players) {
     channels.set(player.slot, []);
     leaveHandlers.set(player.slot, []);
+    rejoinHandlers.set(player.slot, []);
   }
   for (const player of players) {
     if (player.slot === host) {
@@ -89,6 +92,9 @@ export function createGameNetwork(
         onLeave: (handler) => {
           leaveHandlers.get(slot)?.push(handler);
         },
+        onRejoin: (handler) => {
+          rejoinHandlers.get(slot)?.push(handler);
+        },
       };
     },
     flush() {
@@ -105,6 +111,11 @@ export function createGameNetwork(
             handler(slot);
           }
         }
+      }
+    },
+    rejoin(slot) {
+      for (const handler of rejoinHandlers.get(host) ?? []) {
+        handler(slot);
       }
     },
   };

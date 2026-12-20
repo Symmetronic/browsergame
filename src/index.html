@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no"
     />
     <meta name="theme-color" content="#f4f5f7" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -26,6 +26,8 @@
         overflow: hidden;
         background: #f4f5f7;
         overscroll-behavior: none;
+        touch-action: pan-x pan-y;
+        -webkit-text-size-adjust: 100%;
       }
 
       .arcade {
@@ -249,6 +251,40 @@
           color: var(--accent);
         }
 
+        & .tag.link:empty {
+          display: none;
+        }
+
+        & .tag.good {
+          color: #1d7a46;
+        }
+
+        & .tag.slow {
+          color: #9a6200;
+        }
+
+        & .tag.bad {
+          color: #b3261e;
+        }
+
+        & .notice {
+          padding: 10px 12px;
+          border-radius: 8px;
+          background: #fdecea;
+          color: #7a1c16;
+
+          & p {
+            margin: 0;
+          }
+        }
+
+        & .notice-detail {
+          margin-top: 6px;
+          font-size: 12px;
+          opacity: 0.8;
+          overflow-wrap: anywhere;
+        }
+
         & .game-picker {
           display: flex;
           flex-direction: column;
@@ -293,6 +329,23 @@
         color: #fff;
         font-family: system-ui, sans-serif;
         animation: arcade-toast 2.8s ease forwards;
+      }
+
+      .arcade-banner {
+        position: fixed;
+        z-index: 1000;
+        left: 50%;
+        top: calc(env(safe-area-inset-top) + 64px);
+        transform: translateX(-50%);
+        max-width: calc(100vw - 32px);
+        padding: 8px 16px;
+        border-radius: 99px;
+        background: rgba(31, 36, 48, 0.9);
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        font-size: 14px;
+        text-align: center;
+        pointer-events: none;
       }
 
       @keyframes arcade-spin {

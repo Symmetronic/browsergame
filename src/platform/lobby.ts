@@ -12,13 +12,14 @@ export interface Match {
 
 export interface State {
   readonly players: readonly Game.Player[];
+  readonly away: readonly number[];
   readonly game: string | null;
   readonly match: Match | null;
   readonly played: number;
 }
 
 export function create(game: string | null): State {
-  return { players: [], game, match: null, played: 0 };
+  return { players: [], away: [], game, match: null, played: 0 };
 }
 
 export function cleanName(name: string): string {
@@ -59,7 +60,24 @@ export function leave(state: State, slot: number): State {
   return {
     ...state,
     players: state.players.filter((entry) => entry.slot !== slot),
+    away: state.away.filter((entry) => entry !== slot),
   };
+}
+
+export function markAway(state: State, slot: number): State {
+  return player(state, slot) === null || state.away.includes(slot)
+    ? state
+    : { ...state, away: [...state.away, slot] };
+}
+
+export function markBack(state: State, slot: number): State {
+  return state.away.includes(slot)
+    ? { ...state, away: state.away.filter((entry) => entry !== slot) }
+    : state;
+}
+
+export function isAway(state: State, slot: number): boolean {
+  return state.away.includes(slot);
 }
 
 export function selectGame(state: State, game: string | null): State {

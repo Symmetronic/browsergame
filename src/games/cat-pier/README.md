@@ -19,7 +19,7 @@ A match has 3 rounds of 2 minutes. Between rounds, the shop opens for 45 seconds
 
 ## Netcode
 
-The host runs the only authoritative match. It sends a JSON snapshot to every guest about 15 times per second over an unordered channel, and events such as speech, sounds and catches over an ordered channel. Guests send look updates at most every 50 ms and their swipes, taps and judgements. Guests sync their clock to the host with ping and pong. Paw phones judge rhythm notes locally against the host clock, so latency does not affect timing. With 6 players, a guest receives under 24 KB/s.
+The host runs the only authoritative match. About 15 times per second it sends every guest a compact binary snapshot over an unordered channel. The piers are in every snapshot and the fish in every second one; guests smooth fish movement in between. Events such as speech, sounds and catches use JSON over an ordered channel. Guests send look updates at most every 50 ms and their swipes, taps and judgements. Guests sync their clock to the host with ping and pong. Paw phones judge rhythm notes locally against the host clock, so latency does not affect timing. A guest receives about 2 KB/s, a fifth of the earlier JSON snapshots. When a guest reconnects, the host resends the lobby state.
 
 ## Modules
 

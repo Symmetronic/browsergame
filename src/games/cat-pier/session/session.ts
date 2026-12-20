@@ -38,7 +38,7 @@ import type * as Game from "#/src/kit/game.ts";
 
 type Net = Pick<
   Game.Context,
-  "players" | "me" | "host" | "channels" | "onLeave"
+  "players" | "me" | "host" | "channels" | "onLeave" | "onRejoin"
 >;
 
 export interface Options {
@@ -80,6 +80,7 @@ export class Session {
   private pingId = 0;
   private pingTimer = 0;
   private snapshotTimer = 0;
+  private withFish = false;
   private lookTimer = 0;
   private lastLook: Look | null = null;
   private disposed = false;
@@ -105,6 +106,9 @@ export class Session {
           }
         });
       }
+      net.onRejoin(() => {
+        this.broadcast({ type: "lobby", lobby: this.lobbyNow });
+      });
       net.onLeave((slot) => {
         this.outfits.delete(slot);
         this.setLobby({
@@ -317,9 +321,11 @@ export class Session {
     if (this.match === null) {
       return;
     }
+    this.withFish = !this.withFish;
     const data = encodeHost({
       type: "snapshot",
       snapshot: this.match.snapshot(),
+      withFish: this.withFish,
     });
     for (const channel of this.options.net.channels) {
       channel.sendUnordered(data);
@@ -367,7 +373,12 @@ export class Session {
         break;
       case "snapshot":
         if (this.lobbyNow.playing) {
-          this.snapshotNow = message.snapshot;
+          this.snapshotNow = message.withFish
+            ? message.snapshot
+            : {
+                ...message.snapshot,
+                fish: this.snapshotNow?.fish ?? [],
+              };
         }
         break;
       case "event":
