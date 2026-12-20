@@ -57,6 +57,7 @@ const GULL_TALK = { perChar: 60, maxMs: 3000 } as const;
 const GULL_FLAP_CHANCE = 0.04;
 const GULL_FLAP_MS = 700;
 const DOUBLE_TAP_MS = 350;
+const TAP_SLOP_PX = 10;
 const KEYBOARD_SWIPE = 2;
 const EXCITE = { fight: 1, bite: 0.4 } as const;
 const KEYS: Readonly<
@@ -100,6 +101,7 @@ class App {
   private cameraLook: Look = homeLook(Team.Red);
   private drag: { id: number; x: number; y: number } | null = null;
   private lastTouch = 0;
+  private touchStart: { x: number; y: number } | null = null;
   private lastStep: Step | null = null;
   private lastPhase: Phase | null = null;
   private layoutKey = "";
@@ -477,22 +479,56 @@ class App {
       { signal },
     );
     this.root.addEventListener(
+      "touchstart",
+      (event) => {
+        const touch = event.touches[0];
+        this.touchStart =
+          touch === undefined ? null : { x: touch.clientX, y: touch.clientY };
+      },
+      { passive: true, signal },
+    );
+    this.root.addEventListener(
       "touchend",
       (event) => {
         const now = performance.now();
-        if (now - this.lastTouch < DOUBLE_TAP_MS) {
-          event.preventDefault();
-        }
+        const quick = now - this.lastTouch < DOUBLE_TAP_MS;
         this.lastTouch = now;
+        if (!quick) {
+          return;
+        }
+        event.preventDefault();
+        const target = event.target instanceof Element ? event.target : null;
+        const button = target?.closest("button");
+        const touch = event.changedTouches[0];
+        const still =
+          touch !== undefined &&
+          this.touchStart !== null &&
+          Math.hypot(
+            touch.clientX - this.touchStart.x,
+            touch.clientY - this.touchStart.y,
+          ) < TAP_SLOP_PX;
+        if (
+          still &&
+          button instanceof HTMLButtonElement &&
+          !button.disabled &&
+          this.screens.element.contains(button)
+        ) {
+          button.click();
+        }
       },
       { passive: false, signal },
     );
     this.root.addEventListener(
       "touchmove",
       (event) => {
+        const target = event.target instanceof Node ? event.target : null;
+        const onScreen =
+          target !== null &&
+          !this.screens.element.classList.contains("hidden") &&
+          this.screens.element.contains(target);
         if (
           event.touches.length > 1 ||
-          this.root.classList.contains("playing")
+          (this.root.classList.contains("playing") && !onScreen)
         ) {
           event.preventDefault();
         }

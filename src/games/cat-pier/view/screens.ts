@@ -94,6 +94,7 @@ function heading(text: string): HTMLElement {
 export class Screens {
   public readonly element: HTMLElement;
   private signature = "";
+  private timer: HTMLElement | null = null;
 
   public constructor(private readonly actions: ScreenActions) {
     this.element = Dom.element("div", { className: "screen hidden" });
@@ -109,28 +110,50 @@ export class Screens {
       model.lobby,
       model.wardrobe,
       phase,
-      timer,
-      model.snapshot?.piers ?? null,
+      model.snapshot?.round ?? null,
+      model.snapshot?.piers.map((p) => [
+        p.team,
+        p.score,
+        p.count,
+        p.yarn,
+        p.owned,
+        p.ready,
+      ]) ?? null,
       model.myTeam,
     ]);
     if (signature === this.signature) {
+      this.showTimer(timer);
       return;
     }
     this.signature = signature;
     this.element.classList.toggle("hidden", !showing);
     if (!showing) {
       Dom.clear(this.element);
+      this.timer = null;
       return;
     }
+    const scroll =
+      this.element.firstElementChild instanceof HTMLElement
+        ? this.element.firstElementChild.scrollTop
+        : 0;
+    this.timer = null;
     const card = Dom.element("div", { className: "card" });
     if (!model.lobby.playing) {
       card.append(...this.setup(model));
     } else if (phase === Phase.Shop && model.snapshot !== null) {
-      card.append(...this.shop(model, model.snapshot, timer));
+      card.append(...this.shop(model, model.snapshot));
     } else if (model.snapshot !== null) {
       card.append(...this.results(model, model.snapshot));
     }
     this.element.replaceChildren(card);
+    card.scrollTop = scroll;
+    this.showTimer(timer);
+  }
+
+  private showTimer(seconds: number): void {
+    if (this.timer !== null) {
+      this.timer.textContent = `Next round in ${String(seconds)} s, or when every team is ready.`;
+    }
   }
 
   private setup(model: ScreenModel): Node[] {
@@ -228,7 +251,7 @@ export class Screens {
     );
   }
 
-  private shop(model: ScreenModel, snapshot: Snapshot, timer: number): Node[] {
+  private shop(model: ScreenModel, snapshot: Snapshot): Node[] {
     const pier = snapshot.piers.find((p) => p.team === model.myTeam) ?? null;
     const rivals = snapshot.piers.filter((p) => p.team !== model.myTeam);
     const nodes: Node[] = [
@@ -236,11 +259,9 @@ export class Screens {
         text: `Round ${String(snapshot.round)} of ${String(MATCH.rounds)} done`,
       }),
       this.scoreline(snapshot),
-      Dom.element("p", {
-        className: "hint",
-        text: `Next round in ${String(timer)} s, or when every team is ready.`,
-      }),
     ];
+    this.timer = Dom.element("p", { className: "hint" });
+    nodes.push(this.timer);
     if (pier !== null) {
       nodes.push(...this.teamShop(model, pier));
       nodes.push(
