@@ -1,5 +1,5 @@
 import type * as Game from "#/src/kit/game.ts";
-import type * as Lobby from "#/src/platform/lobby.ts";
+import * as Lobby from "#/src/platform/lobby.ts";
 
 export enum Role {
   Host = "host",
@@ -60,6 +60,11 @@ export interface Session {
   readonly onEvent: (handler: (event: Event) => void) => void;
   readonly advance: (now: number) => void;
   readonly leave: () => void;
+}
+
+export function waitingFor(state: Lobby.State): Trouble | null {
+  const names = Lobby.awayPlayers(state).map((entry) => entry.name);
+  return names.length === 0 ? null : { kind: "waiting", names };
 }
 
 export const PING_EVERY_MS = 1000;

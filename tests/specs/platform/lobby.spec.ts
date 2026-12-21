@@ -40,6 +40,10 @@ describe("lobby", () => {
 
     state = Lobby.markAway(state, 1);
     assert.ok(Lobby.isAway(state, 1));
+    assert.deepEqual(
+      Lobby.awayPlayers(state).map((entry) => entry.name),
+      ["Ben"],
+    );
     assert.ok(!Lobby.isAway(Lobby.markBack(state, 1), 1));
     assert.deepEqual(Lobby.leave(state, 1).away, []);
     assert.deepEqual(Lobby.markAway(state, Game.MAX_PLAYERS - 1).away, [1]);

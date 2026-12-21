@@ -88,10 +88,7 @@ class Guest implements Session.Session {
     if (now - this.connection.lastHeard() > Session.QUIET_MS) {
       return { kind: "quiet" };
     }
-    const names = this.state.away.flatMap(
-      (slot) => Lobby.player(this.state, slot)?.name ?? [],
-    );
-    return names.length === 0 ? null : { kind: "waiting", names };
+    return Session.waitingFor(this.state);
   }
 
   public match(): Session.Match | null {

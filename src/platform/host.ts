@@ -106,10 +106,7 @@ class Host implements Session.Session {
   }
 
   public trouble(): Session.Trouble | null {
-    const names = this.state.away.flatMap(
-      (slot) => Lobby.player(this.state, slot)?.name ?? [],
-    );
-    return names.length === 0 ? null : { kind: "waiting", names };
+    return Session.waitingFor(this.state);
   }
 
   public match(): Session.Match | null {

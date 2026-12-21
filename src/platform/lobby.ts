@@ -80,6 +80,10 @@ export function isAway(state: State, slot: number): boolean {
   return state.away.includes(slot);
 }
 
+export function awayPlayers(state: State): readonly Game.Player[] {
+  return state.players.filter((entry) => isAway(state, entry.slot));
+}
+
 export function selectGame(state: State, game: string | null): State {
   return state.match === null ? { ...state, game } : state;
 }
