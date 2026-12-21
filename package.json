@@ -25,8 +25,10 @@
     "lint:fix": "knip --fix; npm install && eslint --fix .",
     "prepare": "husky",
     "test": "node --import tsx --test \"tests/specs/**/*.spec.ts\"",
+    "test:affected": "node --import tsx tests/run-affected-specs.ts",
     "type:check": "tsc --noEmit",
-    "verify": "npm run check && npm test && npm run build"
+    "verify": "npm run check && npm test && npm run build",
+    "verify:affected": "npm run check && npm run test:affected && npm run build"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",

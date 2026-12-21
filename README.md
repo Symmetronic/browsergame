@@ -61,13 +61,15 @@ The host runs the authority, and guests connect to the host in a star over one P
 
 Run everything inside the Dev Container. Outside it, `npm` fails on purpose.
 
-| Command               | Purpose                                                |
-| --------------------- | ------------------------------------------------------ |
-| `npm run dev`         | Serve the arcade on port 8080 with live reload         |
-| `npm run verify`      | Format, type, lint and license checks, tests and build |
-| `npm run fix`         | Auto-fix lint and format issues                        |
-| `npm test`            | Tests only                                             |
-| `npm run audit:check` | Known vulnerabilities in dependencies                  |
+| Command                   | Purpose                                                                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`             | Serve the arcade on port 8080 with live reload                                                                                    |
+| `npm run verify`          | Format, type, lint and license checks, tests and build                                                                            |
+| `npm run verify:affected` | Like `verify`, but tests a game only if its `src/games/` or `tests/specs/games/` folder changed since `BASE_REF` (default `HEAD`) |
+| `npm run fix`             | Auto-fix lint and format issues                                                                                                   |
+| `npm test`                | Tests only                                                                                                                        |
+| `npm run test:affected`   | Tests only, games filtered like `verify:affected`                                                                                 |
+| `npm run audit:check`     | Known vulnerabilities in dependencies                                                                                             |
 
 ## How the environment is protected
 
