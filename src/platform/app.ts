@@ -400,7 +400,5 @@ function noticeOf(error: unknown): Screens.Notice {
 }
 
 function failureText(error: unknown): string {
-  return error instanceof Failure.NetworkError
-    ? FAILURE_TEXT[error.failure]
-    : "Something went wrong.";
+  return noticeOf(error).text;
 }
