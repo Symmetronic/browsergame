@@ -245,6 +245,35 @@ describe("match", () => {
     );
   });
 
+  it("brings a reloaded guest back into the running match", () => {
+    const game = table();
+    controls(game.host).start();
+    game.run(ONE_SECOND);
+    const reloaded = Guest.create({
+      net: game.network.net(GUEST),
+      clock: game.clock.now,
+    });
+    const advance = (): void => {
+      for (let elapsed = 0; elapsed < ONE_SECOND; elapsed += FRAME_MS) {
+        const now = game.clock.advance(FRAME_MS);
+        game.host.advance(now);
+        reloaded.advance(now);
+        game.network.flush();
+      }
+    };
+    advance();
+    assert.equal(reloaded.playing(), false);
+
+    game.network.rejoin(GUEST);
+    advance();
+
+    assert.ok(reloaded.playing());
+    assert.deepEqual(
+      viewOf(reloaded, game).round.tiles,
+      viewOf(game.host, game).round.tiles,
+    );
+  });
+
   it("frees the slot of a guest who leaves during the setup", () => {
     const game = table();
 
