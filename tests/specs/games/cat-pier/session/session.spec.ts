@@ -150,6 +150,26 @@ describe("cat pier sessions", () => {
     t.run(ROUND_TRIP);
     assert.equal(at(t.sessions, GUEST).lobby().playing, false);
   });
+
+  it("brings a reloaded cat back into the running match", () => {
+    const t = table();
+    t.run(1);
+    at(t.sessions, HOST).start();
+    t.run(ONE_SECOND_FRAMES * MATCH_START_SECONDS);
+    const reloaded = new Session({
+      net: t.network.net(GUEST),
+      random: () => HALF,
+      clock: t.clock.now,
+    });
+    t.run(ONE_SECOND_FRAMES);
+    assert.equal(reloaded.lobby().playing, false);
+
+    t.network.rejoin(GUEST);
+    t.run(ONE_SECOND_FRAMES);
+
+    assert.ok(reloaded.lobby().playing);
+    assert.equal(reloaded.snapshot()?.phase, Phase.Fishing);
+  });
 });
 
 const MATCH_START_SECONDS = 4;
