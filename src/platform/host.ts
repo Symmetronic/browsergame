@@ -64,7 +64,7 @@ class Host implements Session.Session {
   private lastQuality = -Infinity;
   private readonly remotes = new Set<Remote>();
   private readonly tokens = new Map<number, string>();
-  private readonly reserved = new Map<number, number>();
+  private readonly awaySince = new Map<number, number>();
   private readonly handlers: ((event: Session.Event) => void)[] = [];
 
   public constructor(private readonly options: Options) {
@@ -124,7 +124,7 @@ class Host implements Session.Session {
         remote.connection.close();
       }
     }
-    for (const [slot, since] of this.reserved) {
+    for (const [slot, since] of this.awaySince) {
       if (now - since > Session.RESERVE_MS) {
         this.release(slot);
       }
@@ -352,7 +352,7 @@ class Host implements Session.Session {
       this.remotes.delete(stale);
       stale.connection.close();
     }
-    this.reserved.delete(slot);
+    this.awaySince.delete(slot);
     remote.assign(slot);
     remote.connection.sendControl({ type: "welcome", slot });
     this.change(Lobby.markBack(this.state, slot));
@@ -371,12 +371,12 @@ class Host implements Session.Session {
     if (!this.remotes.delete(remote) || remote.slot === null) {
       return;
     }
-    this.reserved.set(remote.slot, this.options.clock());
+    this.awaySince.set(remote.slot, this.options.clock());
     this.change(Lobby.markAway(this.state, remote.slot));
   }
 
   private release(slot: number): void {
-    this.reserved.delete(slot);
+    this.awaySince.delete(slot);
     this.tokens.delete(slot);
     if (Lobby.player(this.state, slot) === null) {
       return;

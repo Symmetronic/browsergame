@@ -49,7 +49,7 @@ class Guest implements Session.Session {
   private state: Lobby.State = Lobby.create(null);
   private link: Session.MatchLink | null = null;
   private lastPing = -Infinity;
-  private roundTrip: number | null = null;
+  private rtt: number | null = null;
   private known: readonly Session.Quality[] = [];
   private reconnecting: Reconnecting | null = null;
   private ended = false;
@@ -71,7 +71,7 @@ class Guest implements Session.Session {
   }
 
   public latency(): number | null {
-    return this.roundTrip;
+    return this.rtt;
   }
 
   public quality(): readonly Session.Quality[] {
@@ -121,7 +121,7 @@ class Guest implements Session.Session {
       this.connection.sendControl({
         type: "ping",
         time: now,
-        rtt: this.roundTrip,
+        rtt: this.rtt,
       });
     }
   }
@@ -238,7 +238,7 @@ class Guest implements Session.Session {
         return;
       }
       case "pong": {
-        this.roundTrip = this.options.clock() - message.time;
+        this.rtt = this.options.clock() - message.time;
         return;
       }
       case "quality": {
