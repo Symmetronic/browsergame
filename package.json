@@ -36,7 +36,7 @@
     "@tsconfig/strictest": "2.0.9",
     "@types/node": "26.6.12",
     "@types/three": "0.187.0",
-    "chrome-devtools-mcp": "1.16.0",
+    "chrome-devtools-mcp": "1.17.0",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
