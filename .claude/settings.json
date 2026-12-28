@@ -37,7 +37,7 @@
             "type": "command",
             "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify.sh\"",
             "timeout": 300,
-            "statusMessage": "Running npm run verify"
+            "statusMessage": "Running npm run verify:affected"
           }
         ]
       }

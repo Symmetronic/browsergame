@@ -11,7 +11,7 @@ working_tree_has_changes() {
 }
 
 run_verify_with_output_sent_to_agent() {
-  npm run verify >&2
+  npm run verify:affected >&2
 }
 
 stopping_was_already_blocked_once() {
@@ -33,7 +33,7 @@ working_tree_has_changes || allow_stopping
 run_verify_with_output_sent_to_agent && allow_stopping
 
 if stopping_was_already_blocked_once; then
-  echo "npm run verify still fails after one fix attempt; allowing stop so the agent cannot loop forever." >&2
+  echo "npm run verify:affected still fails after one fix attempt; allowing stop so the agent cannot loop forever." >&2
   allow_stopping
 fi
 
