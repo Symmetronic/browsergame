@@ -35,7 +35,7 @@
     "@eslint/js": "10.0.1",
     "@tsconfig/strictest": "2.0.9",
     "@types/node": "26.6.12",
-    "@types/three": "0.187.0",
+    "@types/three": "0.188.0",
     "chrome-devtools-mcp": "1.17.0",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
@@ -63,6 +63,6 @@
   },
   "dependencies": {
     "peerjs": "1.5.5",
-    "three": "0.187.0"
+    "three": "0.188.0"
   }
 }
